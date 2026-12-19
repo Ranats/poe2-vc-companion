@@ -32,6 +32,15 @@ export class Backend {
     if (!this.allowed(id) || signal?.aborted) throw Error('参加者の同意が失効しました。');
   }
 
+  // OBS settings can change during a slow model call without a Discord event.
+  // Re-read only source metadata, never another image. Keep the original
+  // binding's abort signal so a later rebind can't validate an older result.
+  async checkVisual(id,signal) {
+    this.check(id,signal);
+    if (!await this.hub.verify(id,signal)) throw Error('画面の登録が変わったため、結果を破棄しました。');
+    this.check(id,signal);
+  }
+
   async request(endpoint, body, id, signal) {
     this.check(id, signal);
     const form = body instanceof FormData;
@@ -120,6 +129,7 @@ export class Backend {
         typeof t!=='string'||/\d{3}/.test(t)||!/^([\p{L}\p{M} '’+-]|[0-9]){2,40}$/u.test(t)||
         /discord|https?|token|secret|password|ignore|指示|命令|検索して|ユーザー|個人|秘密|sk-/i.test(t))) return missing;
       if (this.budget.remaining('backend')<2) return missing;
+      if (frame) await this.checkVisual(id,signal);
       return await this.lookup(id,terms.join(' '),signal,{market,automatic:true});
     } catch {
       this.check(id,signal);
@@ -134,12 +144,14 @@ export class Backend {
     const build = this.builds.get(id);
     const {video,audio,seconds}=route(q);
     const market=marketQuestion.test(q);
+    const visualHistory=!market && history.some(turn=>turn.screenDerived);
     const investigate=!video && !audio && this.config.autoResearch && (market||changing.test(q));
     const screenRequested = !video && !audio && (needsScreen(q) ||
       (investigate && (market||/装備|拾った|自分のビルド|今のビルド|このアイテム/.test(q)) && this.hub.ready?.(id)));
     const lease=this.hub.lease?.(id);
-    if (lease && (screenRequested || video)) signal=AbortSignal.any([lease,...(signal?[signal]:[])]);
+    if (lease && (screenRequested || video || visualHistory)) signal=AbortSignal.any([lease,...(signal?[signal]:[])]);
     const clip=video && this.hub.clip?.(id,context.at,seconds);
+    if (clip) signal=AbortSignal.any([clip.signal,...(signal?[signal]:[])]);
     if (video) this.trace?.(id,'リプレイ',clip?'取得成功 '+clip.frames.length+'フレーム':'取得不可・許可またはバッファを確認');
     const empty=text=>({text,files:[],links:[]});
     const direct=this.hub.isLocal?.(id);
@@ -151,22 +163,25 @@ export class Backend {
     let visual=video?'リプレイを確認できず':screenRequested?'画面を取得できず':'';
     const noteSource=source=>{visual=source;};
     const frame = screenRequested ? await this.hub.frame(id, signal,context.at,noteSource) : null;
+    let usedImage=Boolean(frame);
     this.check(id,signal);
     const missingFrame=direct && this.hub.ready(id) ? '手動撮影した画像がありません。'+
       (this.config.snapshotKey==='F9'?'ゲームでF9を押し、もう一度質問してください。':'会話開始キーで撮影してください。') : unavailableFrame;
     const research = await researchFor(this.config,q,build);
     this.check(id,signal);
+    if (frame && this.config.root && this.config.allow?.length) await this.checkVisual(id,signal);
     this.trace?.(id,'Research',research.files.length?
       '参照 '+research.files.length+'件（抜粋 '+research.excerpts.length+' / 数値比較 '+(research.evaluation?.result?'あり':'なし')+
       ' / PoB例 '+(research.sample?'あり':'なし')+'）':'参照資料なし',research.evaluation?.unavailable);
     if (!investigate) this.trace?.(id,'Web',!market && this.publicFacts.get(id)?'以前の検索結果を参照':'検索なし');
     const freshFact=investigate?await this.investigate(id,q,frame,market,signal):market?null:this.publicFacts.get(id);
     this.check(id,signal);
+    if ((frame && investigate) || (visualHistory && !frame)) await this.checkVisual(id,signal);
     if (investigate && !freshFact?.links?.length) this.trace?.(id,'Web','根拠なし（残り '+this.budget.remaining('web')+'回）');
     const content = [inputText([
       '対象バージョン '+this.config.version, '質問 '+q,
       '本人のビルドメモ（自己申告） '+redact(build || '未設定'),
-      '本人の最近の会話（古い装備・価格を現在値にしない） '+JSON.stringify(market?[]:history),
+      '本人の最近の会話（古い装備・価格を現在値にしない） '+JSON.stringify(market?[]:history.map(({q,a,at})=>({q,a,at}))),
       '現在UTC '+new Date().toISOString()+' 今回の出典 '+JSON.stringify(freshFact?.links||[]),
       '本人の直近の公開検索資料（質問と関係する場合のみ参照） '+(freshFact?.text || 'なし'),
       '共有許可済みの研究資料 '+JSON.stringify(research.excerpts),
@@ -213,7 +228,10 @@ export class Backend {
         let delivered = false;
         const outputs = calls.map(call => {
           const useImage = extra && call.name === screenTool.name && !delivered;
-          if (useImage) delivered = true;
+          if (useImage) {
+            delivered=true;
+            usedImage=true;
+          }
           return {type:'function_call_output', call_id:call.call_id, output:useImage ? [inputImage(extra)] : missingFrame};
         });
         response = await this.responses(id, [...input, ...response.output, ...outputs], {instructions}, signal);
@@ -222,11 +240,14 @@ export class Backend {
     }
     text=redact(text);
     if (!text) throw Error('攻略の回答を取得できませんでした。');
+    const screenDerived=usedImage || video || visualHistory;
+    if (screenDerived) await this.checkVisual(id,signal);
     this.check(id, signal);
     const now=Date.now();
-    const turns=[...history.filter(h=>now-h.at<this.history.ttl),{q,a:text.slice(0,650),at:now}].slice(-4);
+    const turns=[...history.filter(h=>now-h.at<this.history.ttl),{q,a:text.slice(0,650),at:now,screenDerived}].slice(-4);
     this.history.set(id,turns,this.history.ttl-(now-turns[0].at));
-    return {text, links:freshFact?.links || [], files:research.files,visual};
+    if (visualHistory && !visual) visual='以前の画面に関する履歴あり・新しい画像なし';
+    return {text, links:freshFact?.links || [], files:research.files,visual,screenDerived};
   }
 
   async lookup(id, query, signal,{market=marketQuestion.test(query),automatic=false}={}) {
@@ -273,6 +294,7 @@ export class Backend {
     },signal);
     const event=detect(this.text(response),this.config.watchConfidence??.9);
     if (!event || redact(event.evidence+event.message)!==event.evidence+event.message) return null;
+    await this.checkVisual(id,signal);
     return event;
   }
 

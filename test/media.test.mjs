@@ -296,6 +296,118 @@ test('OBS changes between tool calls prevent buffered frames reaching Astra',asy
   assert.equal(hub.ready(A),false);
 });
 
+test('a source change while the final still answer is pending discards it without a second screenshot',async t=>{
+  const {hub,backend,change}=await setup(t);
+  hub.replay(A,false);
+  const rpc=hub.rpc;
+  let shots=0;
+  hub.rpc={use:(fn,signal)=>rpc.use(req=>fn((type,data)=>{
+    if (type==='GetSourceScreenshot') shots++;
+    return req(type,data);
+  }),signal)};
+  backend.transport=async(_,{body})=>{
+    assert.ok(JSON.parse(body).input[0].content.some(c=>c.type==='input_image'));
+    change();
+    return res([answer('stale answer')]);
+  };
+  await assert.rejects(backend.answer(A,'この指輪はどう？'));
+  assert.equal(hub.ready(A),false);
+  assert.equal(hub.ready(B),true);
+  assert.equal(backend.history.has(A),false);
+  assert.equal(shots,1);
+});
+
+test('a source change during automatic research prevents reuse of the frame and search terms',async t=>{
+  const {hub,backend,change}=await setup(t);
+  backend.config.web=backend.config.autoResearch=true;
+  let calls=0;
+  backend.transport=async(_,{body})=>{
+    calls++;
+    const req=JSON.parse(body);
+    assert.equal(req.text?.format?.name,'public_terms');
+    change();
+    return res([answer('{"terms":["Divine Orb"]}')]);
+  };
+  await assert.rejects(backend.answer(A,'これいくら？'));
+  assert.equal(calls,1);
+  assert.equal(hub.ready(A),false);
+  assert.equal(backend.history.has(A),false);
+});
+
+test('a change during web search stops the old image being sent again for synthesis',async t=>{
+  const {hub,backend,change}=await setup(t);
+  backend.config.web=backend.config.autoResearch=true;
+  const requests=[];
+  backend.transport=async(_,{body})=>{
+    const data=JSON.parse(body);
+    requests.push(data);
+    if (requests.length===1) return res([answer('{"terms":["Divine Orb"]}')]);
+    change();
+    return res([{type:'web_search_call',status:'completed'},answer('stale source')]);
+  };
+  await assert.rejects(backend.answer(A,'これいくら？'));
+  assert.deepEqual(requests.map(r=>r.input[0].content.some(c=>c.type==='input_image')),[true,false]);
+  assert.equal(requests[1].tools[0].type,'web_search');
+  assert.equal(hub.ready(A),false);
+});
+
+test('a delayed get_screen tool result is rejected after a source switch',async t=>{
+  const {hub,backend,change}=await setup(t);
+  let calls=0;
+  backend.transport=async(_,{body})=>{
+    const req=JSON.parse(body);
+    if (++calls===1) return res([{type:'function_call',name:'get_screen',call_id:'s',arguments:'{}'}]);
+    assert.equal(req.input.at(-1).output[0].type,'input_image');
+    change();
+    return res([answer('stale item')]);
+  };
+  await assert.rejects(backend.answer(A,'装備を比較したい'));
+  assert.equal(calls,2);
+  assert.equal(hub.ready(A),false);
+  assert.equal(backend.history.has(A),false);
+});
+
+test('a follow-up cannot send a previous visual answer from a different OBS source',async t=>{
+  const {hub,backend,change}=await setup(t);
+  hub.onRevoke=id=>backend.clearContext(id);
+  let requests=0;
+  backend.transport=async()=>{requests++;return res([answer('previous item')]);};
+  assert.equal((await backend.answer(A,'この指輪はどう？')).screenDerived,true);
+  change();
+  await assert.rejects(backend.answer(A,'耐性は足りるかな？'));
+  assert.equal(requests,1);
+  assert.equal(backend.history.has(A),false);
+  assert.equal(hub.ready(A),false);
+});
+
+test('a source change after the final replay read invalidates the answer',async t=>{
+  const {hub,backend,change,sample,now}=await setup(t);
+  await sample(4);
+  let calls=0;
+  backend.transport=async(_,{body})=>{
+    const req=JSON.parse(body);
+    const video=req.input[0].content.find(x=>x.type==='input_video_reference');
+    if (++calls===1) return res([read(video.video_id)]);
+    change();
+    return res([answer('stale replay')]);
+  };
+  await assert.rejects(backend.answer(A,'今の死因は？',undefined,{at:now()-500}));
+  assert.equal(calls,2);
+  assert.equal(hub.ready(A),false);
+  assert.equal(backend.history.has(A),false);
+});
+
+test('a periodic alert is dropped if its OBS source has changed during analysis',async t=>{
+  const {hub,backend,change}=await setup(t);
+  const frame=await hub.frame(A);
+  backend.transport=async()=>{
+    change();
+    return res([answer(JSON.stringify({event:'quest',confidence:.99,evidence:'quest',message:'stale alert'}))]);
+  };
+  await assert.rejects(backend.observe(A,frame,hub.lease(A)));
+  assert.equal(hub.ready(A),false);
+});
+
 test('native audio is inline WAV for the explicit sound question only, no screen or hidden second API',async t=>{
   const {backend}=await setup(t);
   const requests=[];

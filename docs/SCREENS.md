@@ -48,7 +48,7 @@ To hide additional regions, set `SCREEN_MASKS` to up to eight rectangles in inte
 | Streamer | Run `/poe status` and click **自分の配信の参照を許可** (allow my stream). You can also run `/poe screen enabled:true`. |
 | Streamer | Show an item tooltip and ask about it. Ask Lutia to repeat the item name and a visible number so you can spot a stale frame or a misread. |
 
-Use `/poe last` to see the analysis, the visual input used and any sources. This is only visible to you.
+Use `/poe last` to see the analysis, the visual input used and any sources. This is only visible to you. For an answer that used a screen, Lutia rechecks the source settings without taking a new picture or calling OpenAI. If the source is unavailable or has changed, check `/poe status` and register the stream again.
 
 ## Choose how much to share
 

@@ -133,11 +133,12 @@ for (const shared of [true,false]) for (const ai of [false,true]) test((shared?'
     });
     globalThis.testLutiaSettings={...env,DISCORD_SHARED_PAIR:shared?env.DISCORD_SHARED_PAIR:'',DISCORD_TOKEN:'fixture',OWNER_ID:owner,OPENAI_API_KEY:ai?'fixture':'',WAKE_STT:'1',LOCAL_POE2:'1',LUTIA_HOTKEY:'F8',OBS_STREAM_ANALYSIS:'1',OBS_WS_PASSWORD:'fixture'};
     const obs=[];
+    let crop=10;
     ctx.mock.method(ObsRpc.prototype,'use',async fn=>fn(async type=>{
       obs.push(type);
       if (type==='GetSceneItemList') return {sceneItems:[{sceneItemEnabled:true,inputKind:'window_capture',sourceName:'Discord',sceneItemId:1}]};
       if (type==='GetInputSettings') return {inputKind:'window_capture',inputSettings:{window:'View:Discord.exe'}};
-      if (type==='GetSceneItemTransform') return {sceneItemTransform:{cropLeft:10,cropTop:0,cropRight:0,cropBottom:0}};
+      if (type==='GetSceneItemTransform') return {sceneItemTransform:{cropLeft:crop,cropTop:0,cropRight:0,cropBottom:0}};
       throw Error('unexpected OBS request');
     }));
     ctx.mock.method(Client.prototype,'login',async function(){client=this;client.user={id:bot};});
@@ -256,6 +257,15 @@ for (const shared of [true,false]) for (const ai of [false,true]) test((shared?'
       assert.match((await run('status')).content,/画面 無効.*リプレイ 無効.*見守り 無効/);
       await run('screen',friend);
       assert.match((await run('status',friend)).content,/画面 無効.*リプレイ 無効.*見守り 無効/);
+      await run('bind');
+      await run('screen',friend,text,null,true);
+      await run('talk',friend);
+      deliver({text:'private frame answer',links:[],files:[],screenDerived:true});
+      assert.match((await run('last',friend)).content,/private frame answer/);
+      crop++;
+      assert.doesNotMatch((await run('last',friend)).content,/private frame answer/);
+      assert.match((await run('last',friend)).content,/表示できる攻略回答はありません/);
+      assert.match((await run('status',friend)).content,/画面 無効/);
       assert.equal(obs.includes('GetSourceScreenshot'),false);
     }
     cache.delete(owner);

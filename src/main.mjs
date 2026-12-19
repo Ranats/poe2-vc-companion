@@ -271,7 +271,7 @@ function enqueue(job) {
 
 async function publishResult(job, result, signal) {
   if (signal.aborted || !allowed(job.id) || room !== job.room) return;
-  recent.set(job.id,resultSummary(result));
+  recent.set(job.id,{summary:resultSummary(result),screenDerived:result.screenDerived});
   if (shared || !config.postMs) return;
   const parts = [...result.links.map(link=>'<'+link+'>'), ...result.files.map(file=>'Research '+file)];
   if (!config.textAnswers && !parts.length) return;
@@ -638,7 +638,15 @@ client.on('interactionCreate', async interaction => {
     if (testOnly) return await reply('接続テスト専用です。音声確認は /poe test。AI対話にはOpenAIキーを設定して再起動してください。');
     if (sub==='last') {
       if (!config.historyMs) return await reply('このBotは回答の保持を無効にしています。');
-      return await reply(recent.get(id) ?? '表示できる攻略回答はありません。雑談は対象外です。回答は最長'+recent.ttl/60000+'分で消えます。');
+      const item=recent.get(id);
+      if (!item) return await reply('表示できる攻略回答はありません。雑談は対象外です。回答は最長'+recent.ttl/60000+'分で消えます。');
+      if (!item.screenDerived) return await reply(item.summary);
+      const signal=target.activity.signal;
+      await interaction.deferReply({flags:MessageFlags.Ephemeral});
+      if (room!==target || signal.aborted || recent.get(id)!==item || !await hub.verify(id,signal) ||
+          signal.aborted || !allowed(id) || recent.get(id)!==item)
+        return await edit('回答の期限が切れたか、画面の登録または参加状況が変わりました。/poe status を確認してください。');
+      return await edit(item.summary);
     }
     if (budget.blocked && ['talk','lookup'].includes(sub)) return await reply(daily.report()+'（日本時間9時更新）');
     if (sub==='talk' || sub==='lookup') {

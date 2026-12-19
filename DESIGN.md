@@ -26,7 +26,7 @@ The bot uses [Discord voice connections](https://docs.discord.com/developers/top
 - **Replay.** A separate opt-in starts a short, per-user memory buffer sampled around 2 fps. Stills prefer a frame near speech onset. For motion questions, [VideoSource](src/video.mjs) issues a request-scoped video ID, validates time ranges, crops and frame counts, then returns requested frames. See [OpenAI video inputs](https://developers.openai.com/api/docs/guides/tools-video-understanding).
 - **Watch.** Conversation takes priority over new scans. The scanner and [notification policy](src/watch.mjs) suppress identical images, malformed results, low-confidence findings and repeated announcements.
 
-Changes to membership, sharing, bindings or consent cancel affected work. The bot checks validity again before applying asynchronous results. See [when human checks are necessary](docs/SCREENS.md).
+Changes to membership, sharing, bindings or consent cancel affected work. If a model call takes time, the bot checks source metadata again before reusing extracted terms or frames, accepting visual answers or announcing an alert. It also checks before reusing visual history or redisplaying a screen-based answer with `/poe last`. These checks take no new screenshots. They cannot detect a different stream inside an unchanged window. See [when human checks are necessary](docs/SCREENS.md).
 
 ## Research the question
 
