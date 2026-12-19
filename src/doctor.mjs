@@ -10,13 +10,18 @@ import {ObsRpc,checkScenes} from './capture.mjs';
 import {settings,discordIssues} from './settings.mjs';
 import {cliOptions} from './cli.mjs';
 
-const {txt,ja,strict,checkObs}=cliOptions({diagnostics:true});
+const {txt,ja,strict,checkObs,verbose}=cliOptions({diagnostics:true});
 const disabled=txt('off','無効');
 const flag=on=>on?txt('on','有効'):disabled;
-const failStrict=()=>{if (strict) process.exitCode=1;};
+const exists = file => access(file).then(()=>true, ()=>false);
+let needsAttention=false;
+const failStrict=()=>{needsAttention=true;if (strict) process.exitCode=1;};
 const require = createRequire(import.meta.url);
 console.log(process.platform, process.arch, os.release(), 'Node', process.version);
-console.log(generateDependencyReport());
+if (verbose) {
+  console.log(txt('Voice libraries (includes optional alternatives)','音声ライブラリ一覧（任意の代替ライブラリを含みます）'));
+  console.log(generateDependencyReport());
+}
 const opus = new (require('opusscript'))(48000, 2, 2049);
 try {
   const pcm = Buffer.alloc(3840);
@@ -37,9 +42,11 @@ try {
 }
 console.log(config.sharedVoiceId ? txt('Pinned text and voice channels / no public posts','指定のテキスト・VC限定 / 共有チャット投稿なし')
   :txt('Private channels only','非公開チャンネル限定'));
-console.log(config.key ? txt('The host pays for all AI requests on this bot.','AI利用時の料金はこの .env のキーの所有者が全員分を負担します。')
-  :txt('Playback test only / no microphone or AI / use /poe test','接続テスト専用 / マイク受信・AI処理なし / 再生は /poe test'));
-console.log('/poe',command.toJSON().options.length,'commands / voice',config.voiceApi==='live'?config.live:config.realtime,
+console.log(config.key ? txt('OPENAI_API_KEY set (untested). The host pays for all AI requests on this bot.',
+  'OPENAI_API_KEY 設定あり（接続未確認）。AI利用時の料金はこの .env のキーの所有者が全員分を負担します。')
+  :txt('Playback test only. Leave OPENAI_API_KEY blank for /poe test. No microphone or AI access.',
+    '接続テスト専用。/poe test では OPENAI_API_KEY は空欄のままで構いません。マイク受信・AI処理なし。'));
+if (config.key) console.log('/poe',command.toJSON().options.length,'commands / voice',config.voiceApi==='live'?config.live:config.realtime,
   '/ backend',config.model,'/ Astra cap',config.limits.astra);
 const screen=Boolean(config.key && process.platform==='win32' && env.LOCAL_POE2==='1');
 const keys=[config.hotkey,config.snapshotKey].filter(k=>k!=='off');
@@ -48,27 +55,22 @@ console.log(txt('No direct Go Live feed / game window','Go Live直接受信な�
   txt('/ masks','/ マスク'),config.masks.length,txt('/ still lifetime','/ 静止画'),config.snapshotMs/1000,txt('s','秒'));
 console.log(txt('Discord stream analysis','Discord視聴映像の分析'),config.key && config.obsStream
   ?txt('on (check OBS preview and streamer consent)','有効（OBSでの手動確認と本人の許可が必要）'):disabled);
-if (screen && !keys.length) failStrict();
-console.log(txt('Result posts','回答・出典のチャンネル投稿'),config.postMs
-  ?txt('deletion attempted after '+config.postMs/1000+' s','有効（削除を試みるまで '+config.postMs/1000+' 秒）'):disabled);
-console.log(txt('History and build notes','質問・ビルドの保持'),config.historyMs/60000,txt('min / PoE2','分 / PoE2'),config.version);
-for (const name of ['DISCORD_TOKEN','DISCORD_GUILD_ID','DISCORD_TEXT_CHANNEL_ID','OWNER_ID','OPENAI_API_KEY']) {
-  const value = env[name]?.trim();
-  const present = value && (name.endsWith('_ID') ? /^\d{17,20}$/.test(value) : true);
-  console.log(name, present ? txt('set (connection untested)','設定あり（接続未確認）') : txt('missing or invalid','未設定または無効な形式'));
-}
-
-const issues=discordIssues(env,ja);
-if (issues.length) {
-  for (const issue of issues) console.log(issue);
-  console.log(txt('Run npm run setup to get started. Try npm run demo without credentials.',
-    '初回は npm run setup -- --lang=ja。設定なしでも npm run demo -- --lang=ja を試せます。'));
+if (screen && !keys.length) {
+  console.log(txt('Set LUTIA_SNAPSHOT_KEY=F9 for manual stills or turn off LOCAL_POE2.',
+    '手動撮影には LUTIA_SNAPSHOT_KEY=F9 を設定してください。使わない場合は LOCAL_POE2=0 にします。'));
   failStrict();
-} else console.log(txt('Discord fields present. After startup, use /poe status to check access.',
-  'Discordの必須項目を確認しました。接続・権限は起動後に /poe status で確認してください。'));
+}
+if (config.key && config.obsStream && screen) console.log(txt(
+  'LOCAL_POE2=1 gives manual stills priority over OBS for the host. See docs/SCREENS.md.',
+  'LOCAL_POE2=1 のためホスト本人は OBS より手動撮影が優先です。docs/ja/SCREENS.md を確認してください。'));
+if (config.key && env.OBS_WS_PASSWORD && !config.obsStream) console.log(txt(
+  'The OBS password alone does not enable OBS_STREAM_ANALYSIS. Review docs/SCREENS.md first.',
+  'OBS のパスワードだけでは配信分析は有効になりません。OBS_STREAM_ANALYSIS の条件は docs/ja/SCREENS.md を確認してください。'));
+console.log(txt('Result posts','回答・出典のチャンネル投稿'),config.key && config.postMs
+  ?txt('deletion attempted after '+config.postMs/1000+' s','有効（削除を試みるまで '+config.postMs/1000+' 秒）'):disabled);
+if (config.key) console.log(txt('History and build notes','質問・ビルドの保持'),config.historyMs/60000,txt('min / PoE2','分 / PoE2'),config.version);
 if (process.platform === 'win32') {
   const profiles = [process.env.LOCALAPPDATA, process.env.USERPROFILE && path.join(process.env.USERPROFILE, 'AppData', 'Local')].filter(Boolean);
-  const exists = file => access(file).then(()=>true, ()=>false);
   const desktop = await Promise.all(profiles.map(base=>exists(path.join(base,'Discord','Update.exe'))));
   const obs = await exists(path.join(process.env.ProgramFiles || 'C:/Program Files', 'obs-studio','bin','64bit','obs64.exe'));
   const installed=found=>found?txt('found','検出'):txt('not found','検出なし');
@@ -96,11 +98,14 @@ if (config.root) {
   }
 } else console.log('Research',disabled);
 
-console.log(txt('Automatic research','自動調査'),flag(config.autoResearch),txt('/ web calls','/ Web上限'),config.limits.web,
-  txt('/ usage log days','/ 料金集計日数'),Number(env.USAGE_DAYS)||0);
-console.log(txt('Estimated daily limit','API日額概算上限'),config.dailyUsd===undefined?txt('using time limits','秒数制')
-  :'$'+config.dailyUsd.toFixed(2)+txt(' (resets at 00:00 UTC)','（日本時間9時更新）'));
-console.log(txt('Local wake default','ローカル呼びかけ既定'),flag(config.wake),txt('/ talk key','/ 会話キー'),config.hotkey);
+if (config.key) {
+  console.log(txt('Automatic research','自動調査'),flag(config.autoResearch),txt('/ web calls','/ Web上限'),config.limits.web,
+    txt('/ usage log days','/ 料金集計日数'),Number(env.USAGE_DAYS)||0);
+  console.log(config.dailyUsd===undefined
+    ?txt('Voice allowance per start','起動ごとの音声枠')+' '+config.limits.live+txt(' s',' 秒')
+    :txt('Estimated daily limit','API日額概算上限')+' $'+config.dailyUsd.toFixed(2)+txt(' (resets at 00:00 UTC)','（日本時間9時更新）'));
+  console.log(txt('Local wake default','ローカル呼びかけ既定'),flag(config.wake),txt('/ talk key','/ 会話キー'),config.hotkey);
+}
 console.log('OBS WebSocket',env.OBS_WS_PASSWORD?txt('configured','設定あり'):disabled);
 if (env.OBS_WS_PASSWORD || checkObs) {
   try {
@@ -132,4 +137,18 @@ if (env.OBS_WS_PASSWORD || checkObs) {
       'OBS WebSocketに接続できません。OBSの起動、ポート、認証を確認してください。'));
     process.exitCode = 1;
   }
+}
+
+const issues=discordIssues(env,ja);
+if (issues.length) {
+  if (await exists(new URL('../.env',import.meta.url))) {
+    for (const issue of issues) console.log(issue);
+    console.log(txt('Edit your existing .env, then run npm run doctor -- --strict.',
+      '作成済みの .env を編集し、npm run doctor -- --strict --lang=ja で確認してください。'));
+  } else console.log(txt('Create .env with npm run setup.', 'npm run setup -- --lang=ja で .env を作成してください。'));
+  console.log(txt('Try npm run demo without credentials.', 'キーなしで npm run demo -- --lang=ja も試せます。'));
+  failStrict();
+} else if (!needsAttention && !process.exitCode) {
+  console.log(txt('Discord fields present. Run npm start, then /poe status to check access.',
+    'Discordの必須項目を確認しました。npm start で起動し、/poe status で接続と権限を確認してください。'));
 }

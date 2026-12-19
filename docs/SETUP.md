@@ -48,7 +48,7 @@ npm.cmd run doctor -- --strict
 npm.cmd start
 ```
 
-The standard diagnostic checks local configuration and the Opus codec. Strict mode fails for incomplete required settings. The bot only tests credentials and permissions when you connect. You can also launch it with `Start-Lutia.cmd`.
+The diagnostic checks local settings and the Opus codec. A blank `OPENAI_API_KEY` is valid for the playback test, even with `--strict`. If it lists missing Discord fields, edit your existing `.env` and run the check again. Once you see “Discord fields present,” start the bot with `npm.cmd start` or `Start-Lutia.cmd`. Credentials and server permissions are tested only when you connect.
 
 - After command registration, run `/poe status` in the chosen text channel. Join the voice channel and run `/poe join`.
 - The host clicks the confirmation button. Each other participant runs `/poe consent` in the same text channel.
@@ -100,7 +100,7 @@ In the default Realtime mode, let Lutia finish the answer. The same person can a
 | Symptom | Check |
 | --- | --- |
 | No `/poe` command | Confirm registration in the terminal, the server ID and permission to use commands. Startup registers or updates the bot’s own `/poe` command in the selected server. |
-| Cannot join or hear the bot | Check voice channel type, permissions, server mute, the shared pair, UDP access and the codec report from `doctor`. |
+| Cannot join or hear the bot | Check the voice channel type, permissions, server mute, the shared pair and UDP access. Run `npm.cmd run doctor -- --verbose` for the complete voice library report. It lists optional alternatives too. |
 | No answer | Check consent, whether another person is talking to Lutia and remaining allowances with `/poe status`. Try `/poe talk` to bypass the wake detector. |
 | AI connection fails | Check the local key, model access, usage limits and billing. Keep your key out of bug reports. |
 | Lost stream access | Changes to membership or sharing clear registrations. Run the [OBS diagnostic](SCREENS.md) and register again. |
