@@ -181,6 +181,27 @@ function subscribe(target,id,options) {
   return subscribeSpeaker(target.connection.receiver,id,user=>room===target && allowed(user),options);
 }
 
+function canTakeTurn(target,id) {
+  return Boolean(room===target && current?.room===target && current.mode==='talk' &&
+    current.id!==id && current.listening && !current.controller.signal.aborted &&
+    !queue.length && allowed(id) && budget.remaining('live')>=config.liveWindow &&
+    !target.connection.receiver.speaking.users?.has(current.id) && current.canYield?.());
+}
+
+function startTalk(job) {
+  if (budget.remaining('live')<(job.mode==='wake'?45:config.liveWindow)) return false;
+  if (!working) return enqueue(job);
+  if (!canTakeTurn(job.room,job.id)) return false;
+  // The serial drain closes the old audio subscription and model session
+  // before opening the new speaker's. Never forward a guest to another mic.
+  const previous=current;
+  if (!enqueue(job)) return false;
+  previous.controller.abort();
+  trace?.(job.id,'会話','返答後の待機中に話者を交代');
+  void previous.reply?.('次の参加者に交代しました。もう一度話すには /poe talk を使ってください。');
+  return true;
+}
+
 function manualPhoto(target,feedback=true) {
   const id=env.OWNER_ID;
   if (room!==target || !hub.isLocal(id) || !hub.ready(id) || !allowed(id) ||
@@ -200,7 +221,7 @@ function shortcut(target) {
   if (room!==target || !target.controls?.registered) return;
   const id=env.OWNER_ID;
   const action=keyAction({active:current?.room===target && current.mode==='talk',owner:current?.id===id,
-    ready:allowed(id),busy:working,blocked:budget.remaining('live')<config.liveWindow});
+    ready:allowed(id),busy:working && !canTakeTurn(target,id),blocked:budget.remaining('live')<config.liveWindow});
   if (action==='stop') {
     target.controls.beep('stop');
     current.controller.abort();
@@ -208,7 +229,7 @@ function shortcut(target) {
   }
   if (action==='start') {
     manualPhoto(target,false);
-    if (enqueue({id,room:target,mode:'talk',shortcut:true})) return;
+    if (startTalk({id,room:target,mode:'talk',shortcut:true})) return;
   }
   trace?.(id,'キー','開始不可・同意、残額、ほかの処理を確認');
   target.controls.beep('busy');
@@ -220,7 +241,7 @@ function receiveWake(target, id) {
     if (budget.remaining('live')<(config.voiceApi==='realtime'?config.liveWindow:45)) trace?.(id,'呼びかけ','音声枠切れ');
     else if (target.receiving.has(id)) trace?.(id,'呼びかけ','前の音声を受信・認識中');
   }
-  if (!target.wake || current?.mode === 'talk' || !allowed(id) || room !== target ||
+  if (!target.wake || !allowed(id) || room !== target || (working && !canTakeTurn(target,id)) ||
       target.receiving.has(id) ||
       budget.remaining('live') < (config.voiceApi==='realtime'?config.liveWindow:45)) return;
   const controller = new AbortController();
@@ -249,11 +270,12 @@ function receiveWake(target, id) {
           if (!wakeCandidate(pcm)) return trace?.(id,'呼びかけ','短い音・微小音をローカルで除外');
           const began=performance.now();
           const name=await target.controls.detect(pcm,signal);
-          if (signal.aborted || room!==target || !allowed(id) || budget.blocked || working) return;
+          if (signal.aborted || room!==target || !allowed(id) || budget.blocked ||
+              budget.remaining('live')<(config.voiceApi==='realtime'?config.liveWindow:45)) return;
           const elapsed=Math.round(performance.now()-began);
           metrics.time('ローカル呼びかけ判定',elapsed);
           trace?.(id,'呼びかけ','PC内 '+elapsed+' ms '+(name?'検出 '+name:'該当なし・送信なし'));
-          if (name) enqueue({id,room:target,askedAt,pcm,mode:config.voiceApi==='realtime'?'talk':'wake'});
+          if (name) startTalk({id,room:target,askedAt,pcm,mode:config.voiceApi==='realtime'?'talk':'wake'});
         } catch { if (!signal.aborted) console.error('ローカル呼びかけ判定失敗。外部認識には切り替えません。'); }
         finally { forget(); }
       }
@@ -325,7 +347,7 @@ async function drain() {
             finally { metrics.time('攻略処理',performance.now()-started); }
           },
           onResult:result=>{ void publishResult(job, result, signal); },
-          ...(job.mode === 'talk' ? {onReady:onPcm=>{
+          ...(job.mode === 'talk' ? {onReady:(onPcm,canYield)=>{
             let closing = false;
             const windowText=config.voiceApi==='realtime'
               ?'返答が終わるたびに最大'+config.liveWindow+'秒間、名前なしで話せます。'
@@ -344,13 +366,14 @@ async function drain() {
             });
             const session=current;
             session.listening=true;
+            session.canYield=canYield;
             refreshIndicator();
             if (job.shortcut) target.controls?.beep('start');
             if (job.pcm && listen) void backend.transcribe(id,job.pcm,signal).then(text=>{
               if (!signal.aborted) trace(id,'発話','呼びかけ後の文字起こし',text);
             }).catch(()=>{if(!signal.aborted) trace(id,'文字起こし','冒頭の発話を取得できませんでした');});
             void job.reply?.('聞いています。'+windowText+'終了は /poe done。');
-            return ()=>{ session.listening=false; closing = true; close(); };
+            return ()=>{ session.listening=false; session.canYield=null; closing = true; close(); };
           }} : {})
         });
         if (!signal.aborted && !run.heard && job.mode !== 'lookup') {
@@ -408,6 +431,9 @@ function consentDescription(target) {
       ? 'VCの音声からPC内で「ルティア」「ミミック」「GPT」を判定します。誤検出も含め、一致した発話全体と会話中の本人の発話をOpenAIに送ります。'
       : '音声での起動は無効です。会話を開始した本人の音声だけをOpenAIに送ります。',
     '会話は /poe talk またはホストの設定キーで開始できます。',
+    ...(config.voiceApi==='realtime'?[target.wake
+      ?'返答後の待機中は、他の参加者の呼びかけもPC内で判定します。交代すると前の人のマイク送信を終了します。'
+      :'返答後の待機中に別の参加者が会話を始めると、前の人のマイク送信を終了します。']:[]),
     ...(hub.local?['ホストの許可後はDiscordの共有対象にかかわらず、PCのPoE2を手動キーで1枚撮影し、最長'+config.snapshotMs/1000+'秒保持。必要な質問でOpenAIへ送ります。']:[]),
     ...(hub.rpc?['配信者の許可後はOBSで視聴中のDiscord配信を質問時にOpenAIへ送ります。別途 /poe replay で直近'+config.replayMs/1000+'秒を保持して質問時に分析、/poe watch で定期送信・通知します。']:[]),
     '/poe talk audio:true は音の質問で本人のマイク最大6秒も送ります。API料金はホスト負担です。',
@@ -435,6 +461,7 @@ function commands(target,id) {
       ?'「ルティア」「ミミック」「GPT」で開始。返答後最大'+config.liveWindow+'秒間は名前不要。'
       :'会話は `/poe talk` で開始できます。',
     '`/poe talk` 会話開始　`/poe done` 終了'+(id===env.OWNER_ID && config.hotkey!=='off'?'　'+config.hotkey+' 開始/終了':''),
+    ...(config.voiceApi==='realtime'?['返答後の待機中は'+(target.wake?'呼びかけか ':'')+'`/poe talk` で別の人に交代できます。']:[]),
     '`/poe status` 状態・画面許可　`/poe metrics` 料金',
     '`/poe build` ビルド'+(config.historyMs?'　`/poe last` 攻略回答と出典':''),
     ...(hub.rpc && !hub.isLocal(id)?['`/poe replay` リプレイ　`/poe watch` 見守り']:[]),
@@ -513,8 +540,12 @@ async function join(interaction, reply) {
       .catch(()=>console.error('Windowsの呼びかけ・キー操作を開始できません。/poe talk を使用してください。'));
   }
   if (!testOnly) connection.receiver.speaking.on('start', id=>{
-    if (current?.mode==='talk' && current.id===id && allowed(id))
+    if (room!==target) return;
+    if (current?.mode==='talk' && current.id===id && allowed(id)) {
       trace?.(id,'Discord','発話パケット検出');
+      // Give the active speaker priority if they resume mid-detection.
+      for (const [other,input] of target.receiving) if (other!==id) input.abort();
+    }
     if (target.wake) receiveWake(target,id);
   });
   trace?.(null,'VC',target.wake?'参加・呼びかけ有効・全員の同意待ち':'参加・呼びかけ無効・全員の同意待ち');
@@ -603,7 +634,8 @@ client.on('interactionCreate', async interaction => {
         '呼びかけ '+(target.wake?(target.controls?.ready?'ローカル有効':'ローカル未準備'):'無効')+
           (id===env.OWNER_ID && config.hotkey!=='off'?' / '+config.hotkey+(target.controls?.registered?' 有効':' 未登録'):''),
         current?.listening && !current.controller.signal.aborted && allowed(current.id) && !budget.blocked
-          ?(current.id===id?'🟢 あなたの声を受付中・呼びかけ不要':'別の参加者と会話中'):indicator(),
+          ?(current.id===id?'🟢 あなたの声を受付中・呼びかけ不要':canTakeTurn(target,id)
+            ?'返答後の待機中。'+(target.wake && target.controls?.ready?'呼びかけか ':'')+'/poe talk で交代できます。':'別の参加者と会話中'):indicator(),
         '自分の画面 '+(hub.ready(id)?'有効':'無効')+' / リプレイ '+(hub.recording(id)?'有効':'無効')+' / 見守り '+(target.watch.has(id)?'有効':'無効'),
         ...(hub.isLocal(id)?['ゲーム窓・'+(photoAge===null?'画像なし':'撮影から'+Math.floor(photoAge/1000)+'秒')+'。'+photoGuide(target)]
           :hub.rpc?['Discord配信（OBS）・'+(hub.ready(id)?'質問時に自分の配信を参照':'ホストが /poe bind 後、本人が /poe screen enabled:true で許可')]:[]),
@@ -650,14 +682,18 @@ client.on('interactionCreate', async interaction => {
     }
     if (budget.blocked && ['talk','lookup'].includes(sub)) return await reply(daily.report()+'（日本時間9時更新）');
     if (sub==='talk' || sub==='lookup') {
-      if (working) return await reply('音声処理中です。終了後にもう一度実行してください。');
+      if (working && !(sub==='talk' && canTakeTurn(target,id)))
+        return await reply('音声処理中です。終了後にもう一度実行してください。');
       if (sub==='lookup' && !config.web) return await reply('このBotではWeb検索が無効です。');
       if ((sub==='talk' && budget.remaining('live') < config.liveWindow) ||
           (shared && sub==='lookup' && budget.remaining('live') < 45)) return await reply('音声の利用枠が不足しています。');
       const nativeAudio=sub==='talk' && interaction.options.getBoolean('audio')===true;
       const question = sub==='lookup' ? interaction.options.getString('query', true) : undefined;
+      const activity=target.activity.signal, previous=current;
       await interaction.deferReply({flags:MessageFlags.Ephemeral});
-      if (working || !enqueue({mode:sub, id, room:target, question, nativeAudio, reply:edit})) {
+      const job={mode:sub,id,room:target,question,nativeAudio,reply:edit};
+      if (activity.aborted || (working && current!==previous) ||
+          !(sub==='talk' ? startTalk(job) : !working && enqueue(job))) {
         return await edit('他の処理が始まったか、VCの同意状態が変わりました。');
       }
       return;
@@ -800,12 +836,12 @@ const replayTimer=setInterval(()=>{
   }
 },500);
 const watchTimer = setInterval(async () => {
-  if (scanning || working || !allConsented()) return;
+  if (scanning || working || !allConsented() || room.receiving.size) return;
   const target = room;
   scanning = true;
   try {
     for (const [id, state] of target.watch) {
-      if (room!==target || working || !allowed(id)) break;
+      if (room!==target || working || target.receiving.size || !allowed(id)) break;
       if (!hub.ready(id)) {
         state.controller.abort();
         target.watch.delete(id);
@@ -816,12 +852,12 @@ const watchTimer = setInterval(async () => {
       const signal = AbortSignal.any([state.controller.signal, target.activity.signal, hub.lease(id)]);
       state.at = Date.now();
       const frame = await hub.frame(id, signal);
-      if (!frame || signal.aborted || !allowed(id) || working) continue;
+      if (!frame || signal.aborted || !allowed(id) || working || target.receiving.size) continue;
       const hash = createHash('sha256').update(frame).digest('hex');
       if (state.hash===hash) continue;
       state.hash = hash;
       const event = await backend.observe(id, frame, signal).catch(()=>null);
-      if (signal.aborted || working || !hub.ready(id) || !notices.allow(state,event) || Date.now()-state.at>15000) continue;
+      if (signal.aborted || working || target.receiving.size || !hub.ready(id) || !notices.allow(state,event) || Date.now()-state.at>15000) continue;
       const notice=safeName(target,id)+'さん、'+event.message;
       if (enqueue({id, room:target, mode:'watch', notice, signal})) {
         notices.mark(state,event);

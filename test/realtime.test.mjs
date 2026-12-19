@@ -108,6 +108,53 @@ test('wake starts one Realtime conversation and a follow-up delegates the new qu
   await task;
 });
 
+test('only an idle follow-up window can pass to another speaker',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:1000});
+  let now=1000,sendMic,canYield,answer;
+  t.mock.method(performance,'now',()=>now);
+  const {run,ws,start,player,played,done,call,controller}=setup(t);
+  const task=run({
+    onReady:(capture,idle)=>{sendMic=capture;canYield=idle;},
+    delegate:()=>new Promise(resolve=>{answer=resolve;})
+  });
+  start();
+  const tick=ms=>{now+=ms;t.mock.timers.tick(ms);};
+  assert.equal(canYield(),false,'first question has not been answered');
+  const speak=id=>{
+    ws.inject('response.created',{response:{id}});
+    const chunk={response_id:id,item_id:id,delta:Buffer.alloc(960).toString('base64')};
+    ws.inject('response.output_audio.delta',chunk);
+    player.state={resource:played.at(-1)};
+    ws.inject('response.output_audio.done',chunk);
+    done(id);
+    tick(100);
+    assert.equal(canYield(),false,'Discord is still playing');
+    player.state={status:'idle'};
+    tick(20);
+    assert.equal(canYield(),true);
+  };
+  speak('first');
+  sendMic(Buffer.alloc(960,1));
+  tick(500);
+  assert.equal(canYield(),false,'new packets precede server speech detection');
+  ws.inject('input_audio_buffer.speech_started');
+  tick(1000);
+  assert.equal(canYield(),false,'active speech');
+  ws.inject('input_audio_buffer.speech_stopped');
+  tick(20);
+  assert.equal(canYield(),false,'reply pending');
+  done('lookup',[call]);
+  tick(2000);
+  assert.equal(canYield(),false,'research pending');
+  answer({text:'確認しました'});
+  await Promise.resolve();
+  assert.equal(canYield(),false,'waiting for synthesized answer');
+  speak('second');
+  controller.abort();
+  assert.equal(canYield(),false);
+  await task;
+});
+
 test('Realtime waits a fresh 45s after research and each Discord playback, charging only elapsed extension',async t=>{
   t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:1000});
   const {run,ws,start,player,played,done,call,budget}=setup(t);
