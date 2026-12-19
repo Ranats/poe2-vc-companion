@@ -33,7 +33,7 @@ WAKE_STT=1
 ### 撮影せずに設定を点検する
 
 ```powershell
-npm.cmd run doctor -- --check-obs
+npm.cmd run doctor -- --check-obs --lang=ja
 ```
 
 認証と対象シーンの構成を確認します。画像の取得、シーンの変更、Discord や OpenAI への接続は行いません。正常でも、**映っている人や画面の内容までは判定できません**。ホストと配信者が実際のプレビューで範囲を確認してください。

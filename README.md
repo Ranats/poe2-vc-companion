@@ -29,6 +29,8 @@ npm run demo
 
 The demo uses two fictional players, synthetic images and scripted responses. It runs the actual code for consent, stream selection, replay sampling and duplicate alert suppression. After installation, it runs offline without Discord, a microphone or a game window.
 
+The demo, setup and diagnostic commands default to English. For Japanese, append `-- --lang=ja`, as in `npm run demo -- --lang=ja`. This setting only affects local tools.
+
 ## Play with friends
 
 1. On a Windows PC, run `npm run setup`. Put your own Discord bot token and IDs in `.env`. Follow the [setup guide](docs/SETUP.md) to play a three-note chime with `/poe test`. Leave the OpenAI key blank for this test.

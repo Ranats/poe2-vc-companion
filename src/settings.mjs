@@ -25,11 +25,12 @@ export function createSettings(directory=root) {
   }
 }
 
-export function discordIssues(env) {
+export function discordIssues(env,ja=true) {
   const ids=['DISCORD_GUILD_ID','DISCORD_TEXT_CHANNEL_ID','OWNER_ID'];
   const missing=ids.filter(name=>!/^\d{17,20}$/.test(env[name] || ''));
   if (!env.DISCORD_TOKEN?.trim()) missing.unshift('DISCORD_TOKEN');
-  if (missing.length) return ['.env の設定が必要です（'+missing.join('、')+'）'];
-  if (new Set(ids.map(name=>env[name])).size!==ids.length) return ['サーバー、テキスト、ホストには別々のIDを指定してください。'];
+  if (missing.length) return [ja?'.env の設定が必要です（'+missing.join('、')+'）':'Set these fields in .env: '+missing.join(', ')];
+  if (new Set(ids.map(name=>env[name])).size!==ids.length) return [ja?'サーバー、テキスト、ホストには別々のIDを指定してください。'
+    :'Use distinct IDs for the server, text channel and host.'];
   return [];
 }

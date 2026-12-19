@@ -15,6 +15,8 @@ notepad.exe .env
 
 Setup creates `.env` from `.env.example` and leaves existing settings intact. After an update, compare the example with your local file, add any new fields you need and restart the bot. Keep `.env` private. Never put real credentials in the example.
 
+The local demo, setup and doctor commands default to English. To switch one command to Japanese, use `npm.cmd run setup -- --lang=ja` or `npm.cmd run doctor -- --strict --lang=ja`. This leaves bot behavior and settings unchanged.
+
 ## 2. Add the bot to Discord
 
 1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications). Obtain its **bot token** on the Bot page. Never use a Discord user token or the application’s client secret.

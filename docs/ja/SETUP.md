@@ -9,7 +9,7 @@
 [Node.js 24](https://nodejs.org/) をインストールし、[README](../../README.ja.md) に沿ってソースを取得します。PowerShell をプロジェクトのフォルダーで開き、まだ依存関係を入れていなければ先に `npm.cmd ci --ignore-scripts` を実行してください。
 
 ```powershell
-npm.cmd run setup
+npm.cmd run setup -- --lang=ja
 notepad.exe .env
 ```
 
@@ -42,7 +42,7 @@ notepad.exe .env
 ## 3. チャイムを確認する
 
 ```powershell
-npm.cmd run doctor -- --strict
+npm.cmd run doctor -- --strict --lang=ja
 npm.cmd start
 ```
 

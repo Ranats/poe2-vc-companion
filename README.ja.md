@@ -24,10 +24,12 @@ Path of Exile 2 を遊びながら、Discord のボイスチャンネル（VC）
 git clone https://github.com/Ranats/poe2-vc-companion.git
 cd poe2-vc-companion
 npm.cmd ci --ignore-scripts
-npm.cmd run demo
+npm.cmd run demo -- --lang=ja
 ```
 
 デモでは架空の 2 人が同じ質問をします。発話者ごとの画面選択、リプレイの切り出し、重複通知の抑制、許可の取り消しを本体のコードで試せます。画像と回答はサンプルです。依存関係のインストール後、デモはオフラインで動きます。
+
+デモ、初期設定、診断の表示は既定で英語です。上の例のように `-- --lang=ja` を付けると日本語で表示します。実際の VC での会話は日本語のままです。
 
 ## VC で使う
 
