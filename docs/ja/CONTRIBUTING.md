@@ -9,7 +9,7 @@ git clone https://github.com/YOUR-ACCOUNT/poe2-vc-companion.git
 cd poe2-vc-companion
 git switch -c improve-first-run
 npm.cmd ci --ignore-scripts
-npm.cmd run demo
+npm.cmd run demo -- --lang=ja
 npm.cmd test
 ```
 

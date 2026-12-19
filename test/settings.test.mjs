@@ -7,6 +7,20 @@ import {pathToFileURL} from 'node:url';
 import {createSettings,discordIssues,settings} from '../src/settings.mjs';
 import {readConfig} from '../src/core.mjs';
 import {resultSummary} from '../src/results.mjs';
+import {cliOptions} from '../src/cli.mjs';
+
+test('CLI language does not weaken strict or OBS diagnostics, and errors never echo unexpected input',()=>{
+  const en=cliOptions({args:[]});
+  const ja=cliOptions({args:['--lang=ja','--check-obs','--strict'],diagnostics:true});
+  assert.equal(en.txt('English','日本語'),'English');
+  assert.equal(ja.txt('English','日本語'),'日本語');
+  assert.ok(ja.checkObs && ja.strict);
+  assert.equal(en.checkObs,false);
+  assert.throws(()=>cliOptions({args:['--token=private-value']}),error=>!error.message.includes('private-value'));
+  assert.throws(()=>cliOptions({args:['--lang=private-value']}),error=>!error.message.includes('private-value'));
+  assert.throws(()=>cliOptions({args:['--check-obs']}),/--lang/);
+  assert.throws(()=>cliOptions({args:['--strcit'],diagnostics:true}),/--strict/);
+});
 
 test('blank or missing local keys never inherit a machine-wide account; setup never replaces credentials',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'lutia-settings-'));

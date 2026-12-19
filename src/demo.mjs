@@ -4,6 +4,9 @@ import {Backend} from './backend.mjs';
 import {CaptureHub,sceneName} from './capture.mjs';
 import {Budget,everyoneConsented,readConfig,wakeQuestion} from './core.mjs';
 import {Notices} from './watch.mjs';
+import {cliOptions} from './cli.mjs';
+
+const {txt,ja}=cliOptions();
 
 // This demo never imports the Discord client, the settings loader or a real
 // capture adapter. Only the scene selection, consent and question paths are real.
@@ -12,10 +15,14 @@ const participants=[...users,bot].map(id=>({id,channelId:'demo',member:{user:{bo
 const consent=new Set();
 const allowed=id=>consent.has(id) && everyoneConsented(participants,'demo',bot,consent);
 const scenes=new Map();
-const equipment=[
+const equipment=ja?[
   ['指輪','火耐性が不足','火耐性が付いた指輪です。今の装備と交換しても冷気耐性が足りるか確認しましょう。'],
   ['ブーツ','移動速度を優先','移動速度が付いたブーツです。今の靴を外した後のライフも比べましょう。']
+]:[
+  ['ring','low fire resistance','The ring helps with fire resistance. Check your cold resistance after the swap.'],
+  ['boots','prioritizing movement speed','Those boots add movement speed. Compare the life rolls before you switch.']
 ];
+const noScreen=txt('I cannot see your screen. What is the item called?', '画面の許可がないので、装備の名前を教えてください。');
 for (const [index,id] of users.entries()) {
   const width=320,height=180,data=Buffer.alloc(width*height*4);
   for (let i=0;i<width*height;i++) {
@@ -49,15 +56,17 @@ const transport=async(_url,{body})=>{
     });
     assert.equal(last.output.frames.length,4);
     assert.ok(last.output.frames.every(f=>f.image_url===scenes.get(sceneName(users[0]))));
-    return response(message('直前の映像に被弾が映っています。死因を特定するには情報が足りません。'));
+    return response(message(txt('I can see a hit, but the clip is too short to identify the cause of death.',
+      '直前の映像に被弾が映っています。死因を特定するには情報が足りません。')));
   }
   const image=content.find(x=>x.type==='input_image')?.image_url;
   const index=[...scenes.values()].indexOf(image);
   if (request.text?.format) {
     assert.equal(index,1);
-    return response(message(JSON.stringify({event:'quest',confidence:.99,evidence:'クエスト更新',message:'クエストの目標が更新されました。'})));
+    return response(message(JSON.stringify({event:'quest',confidence:.99,evidence:txt('Quest updated','クエスト更新'),
+      message:txt('Your quest objective changed.','クエストの目標が更新されました。')})));
   }
-  let text='画面の許可がないので、装備の名前を教えてください。';
+  let text=noScreen;
   if (index>=0) {
     assert.ok(content[0].text.includes(equipment[index][1]));
     assert.ok(!content[0].text.includes(equipment[1-index][1]));
@@ -66,34 +75,36 @@ const transport=async(_url,{body})=>{
   return response(message(text));
 };
 const backend=new Backend({config,budget:new Budget(config.limits),hub,allowed,transport});
-const say=(label,text)=>console.log(label+'　'+text);
+const say=(label,text)=>console.log(label+txt('  ','　')+text);
 try {
-  console.log('Lutia  |  オフラインデモ\n架空の2人と合成画像を使います。回答はサンプルです。Discord・OpenAI・実画面には接続しません。\n');
+  console.log(txt('Lutia  |  Offline demo\nTwo fictional players, synthetic images and scripted answers. No Discord, API calls or screen capture.\nThe live bot speaks Japanese. This demo shows the conversation in English.\n',
+    'Lutia  |  オフラインデモ\n架空の2人と合成画像を使います。回答はサンプルです。Discord・OpenAI・実画面には接続しません。\n'));
   consent.add(users[0]);
   assert.equal(allowed(users[0]),false);
-  say('待機','1人がまだ同意していないので、処理を開始しません。');
+  say(txt('Waiting','待機'),txt('One player has not consented yet. No processing starts.','1人がまだ同意していないので、処理を開始しません。'));
   consent.add(users[1]);
   for (const [i,id] of users.entries()) {
     backend.builds.set(id,equipment[i][1]);
     await hub.bind(id);
     assert.equal(hub.confirm(id),true);
   }
-  say('準備','2人とも音声に同意し、それぞれ自分の配信を許可しました。');
+  say(txt('Ready','準備'),txt('Both players agreed to voice processing and allowed access to their own streams.',
+    '2人とも音声に同意し、それぞれ自分の配信を許可しました。'));
   for (const [i,id] of users.entries()) {
-    const question='ルティア、この装備どう？';
-    say('\n'+['A','B'][i]+'（'+equipment[i][1]+'）',question);
+    const question=txt('Lutia, should I keep this?', 'ルティア、この装備どう？');
+    say('\n'+['A','B'][i]+txt(' (','（')+equipment[i][1]+txt(')','）'),question);
     const result=await backend.answer(id,wakeQuestion(question));
     assert.ok(result.text.includes(equipment[i][0]));
     say('Lutia',result.text);
   }
-  say('\nA','リプレイを許可。「ルティア、今の死因は？」');
+  say('\nA',txt('Enables replay. “Lutia, why did I die?”','リプレイを許可。「ルティア、今の死因は？」'));
   hub.replay(users[0],true);
   for (let i=0;i<4;i++) {clock+=500;await hub.sample(users[0]);}
   assert.equal(hub.recording(users[1]),false);
-  const replay=await backend.answer(users[0],'今の死因は？',undefined,{at:clock});
+  const replay=await backend.answer(users[0],txt('Why did I die?','今の死因は？'),undefined,{at:clock});
   assert.match(replay.visual,/4枚/);
-  say('Lutia',replay.text+'（'+replay.visual+'）');
-  say('\nB','見守りを許可。同じ表示が続いた場合を試します。');
+  say('Lutia',replay.text+txt(' (4 replay frames)','（'+replay.visual+'）'));
+  say('\nB',txt('Enables periodic checks. The same quest update appears twice.','見守りを許可。同じ表示が続いた場合を試します。'));
   const notices=new Notices(config.watchCooldown,()=>clock),state={};
   const event=await backend.observe(users[1],await hub.frame(users[1]));
   assert.ok(notices.allow(state,event));
@@ -101,14 +112,15 @@ try {
   say('Lutia',event.message);
   clock+=config.watchInterval;
   assert.equal(notices.allow(state,event),false);
-  say('見守り','同じ通知は繰り返しません。');
+  say(txt('Watch','見守り'),txt('Duplicate alert suppressed.','同じ通知は繰り返しません。'));
   hub.revoke(users[0]);
   assert.equal(hub.clip(users[0]),null);
   backend.clearContext(users[0]);
   assert.equal(hub.ready(users[1]),true);
-  say('\nA','画面の許可を解除。もう一度「これどう？」');
-  const after=await backend.answer(users[0],'これどう？');
-  assert.match(after.text,/許可がない/);
+  say('\nA',txt('Revokes screen access. “What about this one?”','画面の許可を解除。もう一度「これどう？」'));
+  const after=await backend.answer(users[0],txt('What about this one?','これどう？'));
+  assert.equal(after.text,noScreen);
   say('Lutia',after.text);
-  console.log('\n実際に試すには npm run setup で自分の設定を作成してください。');
+  console.log(txt('\nRun npm run setup to create your own local settings. See docs/SETUP.md.',
+    '\n実際に試すには npm run setup -- --lang=ja で自分の設定を作成してください。'));
 } finally {hub.close();}

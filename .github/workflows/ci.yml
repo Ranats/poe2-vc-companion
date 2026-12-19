@@ -26,4 +26,5 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run demo
+      - run: npm run demo -- --lang=ja
       - run: npm run doctor
