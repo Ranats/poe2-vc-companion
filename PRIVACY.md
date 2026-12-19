@@ -13,7 +13,7 @@ Each installation runs on its host’s PC. The author operates no relay, analyti
 
 | Feature | What can be sent |
 | --- | --- |
-| Local wake detection | After a match, the complete triggering utterance goes to the voice API. False positives are possible. |
+| Local wake detection | When enabled, the host PC checks for wake words, including those of other consenting players during a Realtime follow-up wait. A match can start a new session and send the complete utterance to the voice API. False positives are possible. |
 | Conversation | The active speaker’s voice. For game questions, the research model can receive the question, recent personal context, build notes and permitted excerpts. |
 | Screen access | A permitted stream frame or manually captured still, with configured masks applied. |
 | Replay | Requested frames from the speaker’s recent silent buffer. The full rolling buffer stays on the host PC. |
@@ -44,6 +44,8 @@ These controls cannot recall audio already heard, provider requests already proc
 The bot reads the API key from this installation’s `.env`. A blank field stays blank even if the machine has an unrelated API key in its environment. **Guests’ requests are billed to the host’s key too.** Use a dedicated key to make reconciliation easier.
 
 The default limits per process, shared by the channel, are 450 seconds of voice, 180 seconds of additional transcription, 24 analysis calls including up to 12 Astra calls, five web requests and six watch checks. A single automatic investigation may use several calls for extraction, search and synthesis. A zero allowance disables the corresponding operation.
+
+Switching speakers closes the previous microphone subscription and starts a separate Realtime session. Extra microphone analysis (`audio:true`) applies only to the session that requested it. With the default time limits, each new session reserves 45 seconds from the shared allowance, even if the last player finished early. This is a local limit. API charges depend on actual use.
 
 To use a daily estimate instead of positive voice and transcription time limits, set both fields in `.env`. For example, to retain seven days and pause at an estimated US$2 per UTC day, use the following.
 

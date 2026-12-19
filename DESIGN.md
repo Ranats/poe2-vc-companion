@@ -10,7 +10,7 @@ The entry point is [src/main.mjs](src/main.mjs). A Node.js process on the host P
 
 1. Discord’s receiver supplies the user ID for each Opus stream. A name in a question or a model-supplied user ID cannot select another player’s screen or notes.
 2. The [Windows wake detector](src/LocalWake.cs) processes one utterance at a time locally. A match passes the triggering audio, including the question, to the voice session.
-3. [Realtime](src/realtime.mjs) subscribes to one speaker for the conversation. Interruptions stop playback and cancel previous work. Short silence padding bridges Discord’s silence suppression. The follow-up window starts after playback. `VOICE_API=live` selects the [Live adapter](src/live.mjs), with different conversation timing.
+3. [Realtime](src/realtime.mjs) forwards one speaker’s microphone to the conversation. Interruptions by that speaker stop playback and cancel previous work. Short silence padding bridges Discord’s silence suppression. The follow-up window starts after playback. During that wait, another player can start a fresh session. The bot checks for resumed speech, pending research, playback, consent and remaining time again before switching. `VOICE_API=live` selects the [Live adapter](src/live.mjs), which uses different timing and has no early handoff.
 
 The bot uses [Discord voice connections](https://docs.discord.com/developers/topics/voice-connections) and [@discordjs/voice](https://discord.js.org/docs/packages/voice/0.19.2). Voice receive compatibility may change. Validate reception, playback and reconnection on the target Windows host.
 

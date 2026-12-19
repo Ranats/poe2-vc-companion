@@ -45,6 +45,10 @@ export class RealtimeTurn {
       // The listening timeout resets after playback. The process budget never resets here.
       let paidUntil=start+seconds*1000, idleUntil=paidUntil, deadline;
       const busy=()=>recording || generating() || playing();
+      // A follow-up wait can be handed to another speaker, but not an
+      // unanswered first turn, fresh mic packets, research or audio playback.
+      const canYield=()=>Boolean(allowed() && !expired && heard && finishedAt!==undefined && idleUntil!==null &&
+        !busy() && !this.budget.blocked && (!received || performance.now()-lastPacketAt>=900));
       const checkDeadline=()=>{
         if (expired) return;
         if (!allowed()) return finish();
@@ -248,7 +252,7 @@ export class RealtimeTurn {
             ready=true; startedAt=Date.now();
             metrics?.time('Realtime接続',startedAt-start);
             clearTimeout(timeout);
-            if (onReady) stopInput=onReady(capture);
+            if (onReady) stopInput=onReady(capture,canYield);
             if (question || notice || pcm?.length) {
               waiting=true;
               send({type:'conversation.item.create',item:{type:'message',role:'user',

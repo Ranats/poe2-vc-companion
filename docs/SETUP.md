@@ -74,6 +74,8 @@ Try saying “ルティア、聞こえる？” (“Lutia, can you hear me?”).
 
 ### During a session
 
+In the default Realtime mode, let Lutia finish the answer. The same person can ask a follow-up without a wake word. To switch speakers, the next player can say “ルティア” with their question (if enabled) or run `/poe talk`. The host can also use their configured hotkey. Check `/poe status` for “交代できます” (you can take a turn). If the original speaker resumes while a wake word is being checked, they keep the conversation. Wait for their next answer and try again.
+
 | Command | Effect |
 | --- | --- |
 | `/poe build summary:氷罠、火耐性が不足` | Save personal notes, here “ice traps, low fire resistance.” Omit the argument to read them. |

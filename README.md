@@ -8,7 +8,7 @@ Lutia is a self-hosted Discord voice bot for Path of Exile 2. Ask about an item 
 >
 > **Lutia** “The ring helps with fire resistance. Check how much cold resistance you lose when you swap it in.”
 >
-> **Ren** “What about mine?”
+> **Ren** “Lutia, what about mine?”
 >
 > **Lutia** “Those boots add movement speed. Compare the life rolls before you switch.”
 
@@ -49,7 +49,7 @@ Each installation uses its own credentials. **The person running the bot pays fo
 | “Let me know if a quest updates.” | With `/poe watch enabled:true`, checks the stream periodically and sends new or changed images for analysis. The default interval is 90 seconds. |
 | A follow-up | The standard Realtime mode listens for up to 45 seconds after playback finishes. Use `/poe done` to end the conversation or `/poe off` to withdraw consent. |
 
-Anyone in the voice channel can hear spoken answers. The bot handles one conversation at a time.
+Everyone in the voice channel can hear answers. Once Lutia finishes speaking, another player can say the wake word (if enabled) or use `/poe talk` to start their own conversation. They don’t have to wait 45 seconds. Until someone takes over, the current speaker can follow up without repeating the name.
 
 ## Screen capture is experimental and off by default
 

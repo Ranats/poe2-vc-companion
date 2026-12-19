@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {PassThrough} from 'node:stream';
+import {setImmediate as settle} from 'node:timers/promises';
 import * as modules from 'node:module';
 import {Client, ChannelType, MessageFlags, PermissionFlagsBits as P} from 'discord.js';
 import {AudioPlayerStatus, VoiceConnectionStatus, entersState} from '@discordjs/voice';
@@ -67,7 +69,7 @@ for (const shared of [true,false]) for (const ai of [false,true]) test((shared?'
     const originalSignals=new Set(process.listeners('SIGTERM'));
     const calls=[];
     let client,connection,player;
-    const cache=new Map();
+    const cache=new Map(),mics=new Map();
     const guild={id:g,voiceStates:{cache},roles:{everyone:{}}};
     const text={...channel(t,ChannelType.GuildText,shared?[P.ViewChannel]:[]),guild,send:async()=>{calls.push('public');}};
     const voice={...channel(v,ChannelType.GuildVoice,shared?[P.ViewChannel,P.Connect]:[]),guild};
@@ -78,7 +80,14 @@ for (const shared of [true,false]) for (const ai of [false,true]) test((shared?'
       cache.set(bot,state(bot));
       connection=Object.assign(new EventEmitter(),{
         state:{status:VoiceConnectionStatus.Ready},
-        receiver:{speaking:new EventEmitter()},
+        receiver:{
+          speaking:Object.assign(new EventEmitter(),{users:new Map()}),
+          subscribe(id) {
+            const mic=new PassThrough({objectMode:true});
+            mics.set(id,mic);
+            return mic;
+          }
+        },
         subscribe:p=>{player=p;},
         destroy:()=>{cache.delete(bot);connection.state.status=VoiceConnectionStatus.Destroyed;}
       });
@@ -87,18 +96,24 @@ for (const shared of [true,false]) for (const ai of [false,true]) test((shared?'
     const voiceUrl=import.meta.resolve('@discordjs/voice');
     const entry=new URL('../src/main.mjs',import.meta.url).href;
     const localUrl=import.meta.resolve('../src/local.mjs');
-    let press,closed=false,deliver;
-    const starts=[];
+    let press,closed=false,deliver,idle=false,detect=async()=>null;
+    const starts=[],turns=[];
     globalThis.testLutiaKeys=async(key,onKey)=>{
       assert.equal(key,'F8');
       press=onKey;
-      return {registered:true,ready:true,beep(){},close(){closed=true;}};
+      return {registered:true,ready:true,beep(){},close(){closed=true;},detect:(...args)=>detect(...args)};
     };
     globalThis.testLutiaTurn=class {
-      run({id,signal,onResult}) {
+      run({id,signal,onResult,onReady,nativeAudio,pcm}) {
         starts.push(id);
         deliver=onResult;
-        return new Promise(resolve=>signal.addEventListener('abort',()=>resolve({heard:false}),{once:true}));
+        idle=false;
+        const close=onReady(()=>{},()=>idle);
+        turns.push({id,signal,nativeAudio,pcm,mic:mics.get(id),deliver});
+        return new Promise(resolve=>signal.addEventListener('abort',()=>{
+          close();
+          resolve({heard:false});
+        },{once:true}));
       }
     };
     const hooks=modules.registerHooks({resolve(name,context,next){
@@ -151,7 +166,7 @@ for (const shared of [true,false]) for (const ai of [false,true]) test((shared?'
       const receive=async m=>{ephemeral=m.flags===MessageFlags.Ephemeral;result=m;};
       await handle({guild,guildId:g,user:{id},id:String(++seq),channel,channelId:channel.id,
         customId,isButton:()=>!!customId,isChatInputCommand:()=>!customId,commandName:'poe',
-        options:{getSubcommand:()=>sub,getBoolean:()=>enabled,getUser:()=>({id:friend})},
+        options:{getSubcommand:()=>sub,getBoolean:name=>name==='wake'?shared && ai:enabled,getUser:()=>({id:friend})},
         reply:receive,deferReply:receive,deferUpdate:async()=>{ephemeral=true;},editReply:async m=>{ result=typeof m==='string'?{content:m}:m; },
         update:async m=>{ephemeral=true;result=m;}
       });
@@ -267,6 +282,78 @@ for (const shared of [true,false]) for (const ai of [false,true]) test((shared?'
       assert.match((await run('last',friend)).content,/表示できる攻略回答はありません/);
       assert.match((await run('status',friend)).content,/画面 無効/);
       assert.equal(obs.includes('GetSourceScreenshot'),false);
+
+      // After the previous stream was revoked, start a fresh, audio-only
+      // two-person exchange. Only the owner opted in to extra mic analysis.
+      await settle();
+      await run('talk',owner,text,null,true);
+      const first=turns.at(-1),count=turns.length;
+      assert.equal(first.id,owner);
+      assert.equal(first.nativeAudio,true);
+      const {speaking}=connection.receiver;
+      const previousMic=mics.get(friend);
+      speaking.emit('start',friend);
+      assert.equal(mics.get(friend),previousMic,'no guest subscription during an active answer');
+      assert.match((await run('talk',friend)).content,/音声処理中/);
+      idle=true;
+      speaking.users.set(owner,Date.now());
+      assert.match((await run('talk',friend)).content,/音声処理中/);
+      speaking.users.delete(owner);
+      assert.match((await run('status',friend)).content,/交代できます/);
+      if (shared) {
+        const {default:Opus}=await import('opusscript');
+        const codec=new Opus(48000,2,2049);
+        ctx.after(()=>codec.delete());
+        const data=Buffer.alloc(3840);
+        for(let i=0;i<960;i++) for(const offset of [0,2])
+          data.writeInt16LE(Math.round(8000*Math.sin(i*0.1)),i*4+offset);
+        const speak=async()=>{
+          const old=mics.get(friend);
+          speaking.emit('start',friend);
+          const mic=mics.get(friend);
+          assert.notEqual(mic,old);
+          for(let i=0;i<20;i++) mic.write(Buffer.from(codec.encode(data,960)));
+          mic.end();
+          await settle();
+        };
+        await speak();
+        assert.equal(turns.length,count,'ordinary speech stays local');
+        let finish,detectSignal;
+        detect=(_,signal)=>new Promise(resolve=>{finish=resolve;detectSignal=signal;});
+        await speak();
+        speaking.emit('start',owner);
+        assert.ok(detectSignal.aborted);
+        finish('ルティア');
+        await settle();
+        assert.equal(turns.length,count,'current speaker has priority over a pending match');
+        detect=async()=>'ルティア';
+        await speak();
+      } else {
+        speaking.emit('start',friend);
+        assert.equal(mics.get(friend),previousMic,'no wake detection with wake:false');
+        await run('talk',friend);
+      }
+      await settle();
+      assert.equal(turns.length,count+1);
+      const second=turns.at(-1);
+      assert.equal(second.id,friend);
+      assert.ok(first.signal.aborted && first.mic.destroyed);
+      assert.ok(!second.mic.destroyed && !second.nativeAudio);
+      assert.equal(Boolean(second.pcm?.length),shared);
+      first.deliver({text:'late reply',links:[],files:[]});
+      assert.doesNotMatch((await run('last')).content,/late reply/);
+      press();
+      assert.equal(second.signal.aborted,false,'hotkey cannot interrupt the guest');
+      idle=true;
+      press();
+      await settle();
+      assert.ok(second.signal.aborted && second.mic.destroyed);
+      assert.equal(turns.at(-1).id,owner);
+      assert.ok(!turns.at(-1).nativeAudio);
+      await run('off',friend);
+      assert.ok(turns.at(-1).signal.aborted);
+      press();
+      assert.equal(turns.length,count+2,'no new session after withdrawal');
     }
     cache.delete(owner);
     change(state(owner),{id:owner,guild,channelId:null});

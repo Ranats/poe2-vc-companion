@@ -10,7 +10,7 @@ Discord の Bot が参加できるサーバー、テキスト、VC は [channelP
 
 1. Discord の受信側が渡したユーザー ID で Opus ストリームを購読します。発話者の名前、質問文、モデルのツール引数を画面やメモの選択に使いません。
 2. [Windows の呼びかけ判定](../../src/LocalWake.cs)は、発話単位の PCM だけをローカルで処理します。声で起動した場合は、質問を含む冒頭の発話を会話に渡します。
-3. [Realtime](../../src/realtime.mjs) は会話中の 1 人を購読し、割り込み時は再生を止めて前の処理を破棄します。Discord の無音抑制には短い無音補完を使い、返答の再生が終わってから次の待ち時間を計ります。`VOICE_API=live` は別の [Live アダプター](../../src/live.mjs)で、会話時間の扱いが異なります。
+3. [Realtime](../../src/realtime.mjs) には会話中の 1 人の音声を送り、本人が割り込むと再生を止めて前の処理を破棄します。Discord の無音抑制には短い無音補完を使い、返答の再生が終わってから次の待ち時間を計ります。この間に別の人が呼びかけると、元の人の発話再開、調査や再生の状況、同意、残り枠を再確認してから新しい会話を開きます。`VOICE_API=live` の [Live アダプター](../../src/live.mjs)では会話時間の扱いが異なり、待機中の交代には対応していません。
 
 [Discord の音声接続](https://docs.discord.com/developers/topics/voice-connections)と [@discordjs/voice](https://discord.js.org/docs/packages/voice/0.19.2) を使います。音声受信の継続互換性は保証されていません。Windows での実利用前に音声の送受信と再接続を試してください。
 
