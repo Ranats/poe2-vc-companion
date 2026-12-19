@@ -1,34 +1,34 @@
-# 動作確認と残る課題
+# What has been tested
 
-対象は **0.5.0-beta.1**、更新日は 2026 年 12 月 19 日です。導入方法は [README](README.md)、配信を使う条件は [画面機能のガイド](docs/SCREENS.md)にあります。
+English | [日本語の検証状況](docs/ja/STATUS.md)
 
-## この版で確認したこと
+This report covers **0.5.0-beta.1** as of December 19, 2026. For the latest automated results, see [GitHub Actions](https://github.com/Ranats/poe2-vc-companion/actions). For prerequisites, see [setup](docs/SETUP.md) and the [screen guide](docs/SCREENS.md).
 
-| 範囲 | 確認できたこと | この結果からは分からないこと |
+| Area | Evidence | Still needs live validation |
 | --- | --- | --- |
-| Discord と音声 | 模擬 VC で参加、全員同意、本人への操作案内、チャイムの Opus 変換、話者の切り替え、割り込み、退出を検証 | 実サーバーの権限、音声の途切れ、通信遅延 |
-| Windows の呼びかけ | F8 と F9 の登録に成功。合成音声を Opus 変換した 60 件で呼びかけ 17/18、誤反応 0/42 | 実際の複数話者での精度。速い「GPT、この指輪を見て」を 1 件見逃しました |
-| 画面とリプレイ | 合成画像とローカルの模擬 WebSocket で話者別の画像選択、発話後に消える表示、マスク、古い映像の破棄を検証 | 実際の Go Live の遅延、文字の読み取り、複数の配信ウィンドウの固定 |
-| 調査と通知 | 模擬 API で検索語と画像の分離、出典検査、映像区間の選択、同じ通知の抑制を確認 | 実際の装備・価格・死因の判断精度、API 請求額 |
-| 導入と料金 | 空のキー、OS 環境変数との分離、既存設定の保護、利用枠と UTC 日付変更を検証 | 個々の契約の対象モデル、端末ごとの設定 |
+| Discord and voice | Simulated joins, consent, private controls, Opus playback, speaker switching, interruptions and disconnects | Real server permissions, dropouts and end-to-end response times |
+| Windows wake detection | F8 and F9 registered. Of 60 synthetic Opus samples, 17 of 18 wake phrases were detected, with no false positives in 42 negatives. | Multiple real voices, accents and background noise. One fast “GPT, look at this ring” was missed. |
+| Screens and replay | Synthetic images and local WebSocket fixtures exercise per-speaker selection, disappearing tooltips, masking and stale-frame rejection | Actual Go Live latency, small game text and stable isolation of multiple windows |
+| Research and alerts | Mock APIs exercise separate search terms, citation checks, clip sampling and repeated-alert suppression | Item, price and cause-of-death accuracy, actual API charges |
+| Installation and costs | Blank keys, isolation from machine-wide keys, preservation of existing settings, quotas and UTC rollover | Model availability and billing for individual hosts |
 
-合成音声は 1 話者を速度 3 通りで使い、調整にも使ったサンプルです。今回のローカル認識の処理時間は中央値 48 ms、95 パーセンタイル 89 ms。Discord の無音待ち、接続、調査、音声再生の時間は含みません。自動試験の最新結果は [GitHub Actions](https://github.com/Ranats/poe2-vc-companion/actions) で確認できます。
+The wake test used one synthetic Japanese voice at three speeds. The same examples were used during tuning. The local detector took a median 48 ms and a 95th percentile of 89 ms on the test host. These timings exclude Discord silence detection, network setup, research and playback.
 
-## 安定版までに優先する確認
+## Priorities before a stable release
 
-1. **配信分析の利用条件**。GGG の[画面読み取りの規定](https://www.pathofexile.com/developer/docs#policy)と [Discord の開発者ポリシー](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy)の適用範囲を確認します。視聴中の配信に例外があるとは扱いません。判断できない間は自動処理を無効にし、模擬試験で開発できます。
-2. **実際の VC で聞き返せるか**。実話者で呼びかけ、質問の途中の言い直し、読み上げ後の追加質問、別の人の割り込みを試します。`/poe metrics` と実際に聞こえるまでの時間を分けて記録します。
-3. **2 人の画面を取り違えないか**。条件を満たす試験環境で別々のサンプルを表示し、2 人が交互に「これどう？」と質問します。片方の配信停止、表示切り替え、権限撤回で古い回答が再生されないことも確認します。
-4. **見えていないときに答えを作らないか**。黒画面、文字が小さい装備、短い被弾、リーグ不明の価格を試し、根拠のない断定と見守りの誤通知を記録します。
-5. **1 回のプレイでかかる費用**。音声だけ、画面付き、Web 調査付き、見守り付きで同じ長さのセッションを比較し、UTC 日別の記録と専用キーの実際の費用を照合します。
+1. **Confirm permitted screen use.** Check [GGG’s screen-reading rules](https://www.pathofexile.com/developer/docs#policy) and [Discord’s Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy). Do not assume an exemption for streams. Use synthetic frames while applicability remains uncertain.
+2. **Try natural follow-ups.** In a consenting channel, test a wake word, an interruption, a correction and a follow-up after playback. Compare `/poe metrics` with when the group actually hears the answer.
+3. **Separate two players.** In a permitted test environment, display distinct samples and take turns asking the same question. Stop one stream, change the view and revoke consent during a request. No old answer should play.
+4. **Check uncertainty.** Try a black screen, unreadable item text, a short hit and a price without a league. Record unsupported claims and false alerts.
+5. **Measure the cost of a session.** Compare equal-length sessions with different features and reconcile the UTC ledger with the dedicated API key’s usage.
 
-## 友人に試してほしい点
+## What feedback would help?
 
-[Questie](https://www.questie.ai/) はゲーム画面に反応する音声 AI を、[Savecraft](https://savecraft.gg/poe2) は PoE2 の装備やスキルを使った相談を提供しています（各サービスの公開説明を 2026 年 12 月 19 日に確認）。Lutia で確かめたいのは、同じ VC にいる複数人が、それぞれの画面やメモを使って短い言葉で相談できることの価値です。利用需要はまだ検証していません。
+[Questie](https://www.questie.ai/) describes a voice companion that responds to gameplay. [Savecraft](https://savecraft.gg/poe2) connects PoE2 character data to AI assistants. Both descriptions were checked on December 19, 2026. The question we want to test here is how useful it is for several people in one voice channel to ask short questions against their own streams and build notes. Demand has not been measured.
 
-- 操作を止めてボタンを探したのはどこか。声だけで続けられた場面はあったか。
-- 返答が届いたとき、まだ装備の選択や相談に役立ったか。
-- 自分の画面や発言の扱いを理解して、必要な機能だけを許可・停止できたか。
-- どの場面なら次のプレイでも使いたいか。設定や料金でためらったことは何か。
+- When did you have to stop playing to find a control?
+- Was the answer still useful by the time you heard it?
+- Could you tell what was being shared and stop just the feature you wanted?
+- Would you use it next session? What would stop you?
 
-フィードバックは [Issues](https://github.com/Ranats/poe2-vc-companion/issues) へ。会話の原文、録画、実際の ID、キーは不要です。
+[Open an issue](https://github.com/Ranats/poe2-vc-companion/issues) using synthetic examples. Keep private logs, recordings, real IDs and credentials out of reports.

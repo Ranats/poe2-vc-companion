@@ -1,57 +1,59 @@
-# 誰の情報をどこへ送るか
+# Data, consent and costs
 
-Lutia は各自の PC で動く Discord Bot です。作者が運営する中継サーバー、アクセス解析、共通 API キーはありません。導入したホストが Bot とデータを管理します。参加前に、誰がホストか、どの設定を有効にしたかを確認してください。
+English | [日本語の説明](docs/ja/PRIVACY.md)
 
-## 同意と送信先
+Each installation runs on its host’s PC. The author operates no relay, analytics endpoint or shared API account. Ask who runs the bot and which features they have enabled before joining a session.
 
-- **Discord** は VC、メンバーの参加・配信状態、音声、コマンドとその引数を扱います。音声の返答は同じ VC にいる全員が聞けます。ボタンや状態表示は操作した本人に返します。
-- **ホストの PC** で、受信した話者 ID ごとに同意と画面登録を管理します。キーが空の接続テストでは Bot をスピーカーミュート状態（`selfDeaf`）で接続し、マイクを購読しません。AI モードも全員が同意するまでアプリは音声を購読しません。
-- **OpenAI API** に、利用機能ごとに下表の入力を送ります。リクエストには Discord の話者 ID から作る一方向ハッシュを安全識別子として付けます。同じ ID の利用は相互に関連付けられます。
-- **Web 検索** は既定で無効です。自動調査では、OpenAI に質問と必要な許可済み画像を渡して公開ゲーム用語を抽出し、検査した語句で別途検索します。検索リクエストに画像や会話原文を直接添付しません。抽出や伏字処理は完全ではないため、個人情報や秘密情報を含めないでください。
+## Who receives what
 
-| 有効にした機能 | 送信するもの |
+- **Discord** handles channel membership, streaming status, voice, commands and their arguments. Everyone in the voice channel can hear the bot. The bot sends controls and status replies only to the caller.
+- **The host PC** keeps per-speaker permissions and screen registrations. A keyless playback test joins deafened and subscribes to no microphones. In AI mode the application waits for everyone’s voice consent before subscribing to speech.
+- **OpenAI** receives inputs according to the features below. Requests include a safety identifier derived from a hash of the speaker’s Discord user ID. Requests for the same ID can be associated with one another.
+- **Web search** is off by default. For automatic research, a separate OpenAI request extracts public game terms from the question and any relevant permitted image. Lutia checks those terms and sends them to a search request without attaching the original image or conversation. Extraction and redaction are imperfect. Keep private information out of questions and streams.
+
+| Feature | What can be sent |
 | --- | --- |
-| 音声での呼びかけ | PC 上で発話を区切って日本語認識。呼びかけと判定した発話全体を音声 API に送信。誤検出も含みます。 |
-| 音声対話 | 会話中の本人の声。攻略を調べる場合、質問と本人のメモ、関連する履歴、許可済み資料の抜粋などを攻略モデルへ送信。 |
-| 画面参照 | 本人の許可済み配信や手動撮影済みの画像。登録したマスクを適用します。 |
-| リプレイ | 本人が許可した直近の無音映像から、質問の分析に必要な画像。映像全体の常時送信はしません。 |
-| 見守り | 質問がなくても、定期確認時に最初の画像と変化した画像を送信。通知の受け手は VC 全員です。 |
-| `/poe talk audio:true` | 本人のマイクの直近最大 6 秒を、音についての質問時に映像・音声分析モデルへ追加送信。 |
-| 手動の Web 検索 | `/poe lookup` に自分で入力した公開用語と対象版。 |
+| Local wake detection | After a match, the complete triggering utterance goes to the voice API. False positives are possible. |
+| Conversation | The active speaker’s voice. For game questions, the research model can receive the question, recent personal context, build notes and permitted excerpts. |
+| Screen access | A permitted stream frame or manually captured still, with configured masks applied. |
+| Replay | Requested frames from the speaker’s recent silent buffer. The full rolling buffer stays on the host PC. |
+| Periodic checks | The first image and changed images, even without a spoken question. The entire voice channel can hear alerts. |
+| `/poe talk audio:true` | Up to six seconds from the speaker’s microphone for additional analysis when they ask about a sound. |
+| `/poe lookup` | Public game terms entered by the caller and the configured game version. |
 
-画面はゲーム内チャット、アカウント名、通知を映さないようにしてください。共有範囲を決める前に[画面機能の条件](docs/SCREENS.md)を確認してください。Bot に任意の Discord アカウントのトークンを渡したり、キーをコマンドや Issue に貼ったりしないでください。
+Keep account names, game chat, notifications and faces out of view. Read the [capture requirements](docs/SCREENS.md) before enabling screen access. Never send keys through Discord or a GitHub issue.
 
-## 保持と削除
+## What the bot retains
 
-| データ | Bot の既定動作 |
+| Data | Default behavior |
 | --- | --- |
-| 設定 | プロジェクト直下の `.env` に平文で保存します。このファイルは Git 対象外です。PC のアクセス権とバックアップの範囲を確認してください。 |
-| 音声・画像 | 録音・録画ファイルを作りません。有効にしたリプレイは既定 12 秒、手動静止画は既定 30 秒のメモリ保持。処理中の入力は完了・中断まで参照されることがあります。 |
-| 攻略履歴・ビルドメモ | 話者別のメモリに最大 30 分。攻略履歴は直近 4 件まで。`MEMORY_MINUTES=0` で履歴、メモ、直近回答の再表示を無効にできます。 |
-| 直近の回答と検索資料 | `/poe last` の表示用回答と再利用する検索資料はそれぞれ最大 10 分。履歴設定が短い場合はその時間が上限です。 |
-| チャンネルへの投稿 | 既定は無効。非公開テキストで `DISCORD_RESULT_TTL_SECONDS` を正の秒数にすると出典を投稿し、`DISCORD_TEXT_ANSWERS=1` なら本文も投稿します。指定時間後に削除を試みます。共有ペアでは設定にかかわらず投稿しません。 |
-| コンソール | 対話端末で動作状況とホスト本人の質問・応答の一部を表示します。`CONSOLE_STT=1` は Realtime 使用時にホストの発話の有料文字起こしも行います。端末の画面共有や履歴に注意してください。 |
-| 費用の集計 | 既定は実行中のメモリだけです。`USAGE_DAYS=1`〜`90` で `.lutia-usage/` に UTC 日別のモデル名、使用量、概算額、未確定フラグを記録。会話本文と話者 ID は含みません。古い記録は次に記録するときに整理します。 |
+| Credentials | Plain text in the installation’s local `.env` file. Git ignores it. Restrict who can read the folder and its backups. |
+| Audio and images | No recording files. When enabled, the in-memory replay covers up to 12 seconds by default. Manual stills expire after 30 seconds. Active requests may hold inputs until completion or cancellation. |
+| Build notes and game history | In memory per speaker for up to 30 minutes by default. History covers at most four recent analysis turns. Set `MEMORY_MINUTES=0` to disable notes, history and redisplay. |
+| Latest analysis and cached search results | At most 10 minutes, shortened by the memory setting. `/poe last` only shows the caller’s latest analysis. |
+| Channel posts | Disabled by default. A positive `DISCORD_RESULT_TTL_SECONDS` enables source posts in a restricted text channel. `DISCORD_TEXT_ANSWERS=1` adds answer text. Deletion is attempted after the configured time. The shared-channel exception always disables result posts. |
+| Terminal | Interactive diagnostics may contain portions of the host’s questions and answers. `CONSOLE_STT=1` adds paid transcription of the host’s Realtime turns. Consider terminal scrollback and screen sharing. |
+| Cost ledger | In memory by default. `USAGE_DAYS=1` through `90` enables UTC daily files in `.lutia-usage/` with model, usage, estimated cost and uncertainty. They contain no conversation text or speaker IDs. Old files are pruned on a later write. |
 
-`/poe screen enabled:false` で自分の画面登録、リプレイ、見守りを解除できます。`/poe forget` は自分の保持データと画面許可を消去し、音声同意を残します。`/poe off` は音声同意も撤回し、進行中の会話と全員の画面処理を止めます。ホストは `/poe stop` で退出させられます。
+`/poe screen enabled:false` clears your screen registration, replay and watch. `/poe forget` also clears your personal notes and history, keeping voice consent. `/poe off` withdraws your consent, interrupts the conversation and resets screen processing for everyone. The host can disconnect the bot with `/poe stop`.
 
-すでに聞かれた音声、処理済みのリクエスト、端末の履歴、第三者の保存分は取り戻せません。Discord への結果投稿は、異常終了や権限変更で削除できないことがあります。Responses API には `store:false` を指定しますが、プロバイダー側の保持には [OpenAI のデータ管理条件](https://developers.openai.com/api/docs/guides/your-data)と [Discord のプライバシーポリシー](https://discord.com/privacy)が適用されます。
+These controls cannot recall audio already heard, provider requests already processed, terminal history or copies held by others. Discord post deletion can fail after a crash or permission change. The bot sets `store:false` on Responses API calls. See [OpenAI’s data controls](https://developers.openai.com/api/docs/guides/your-data) and [Discord’s privacy policy](https://discord.com/privacy) for provider-side retention.
 
-## ホストが料金を管理する
+## Who pays
 
-AI 利用には、そのインストール先の `.env` に設定した OpenAI API キーだけを使います。空欄のときはシステムの環境変数に同名のキーがあっても使いません。VC のゲストが質問した分もホスト負担です。
+The bot reads the API key from this installation’s `.env`. A blank field stays blank even if the machine has an unrelated API key in its environment. **Guests’ requests are billed to the host’s key too.** Use a dedicated key to make reconciliation easier.
 
-既定の枠は起動ごとに全員で共有します。音声 450 秒、追加文字起こし 180 秒、攻略処理 24 回、うち Astra 最大 12 回、Web 検索最大 5 回、見守り確認 6 回です。自動調査は用語抽出、検索、回答で複数回分を使います。各枠を 0 にすると対象の処理を停止できます。
+The default limits per process, shared by the channel, are 450 seconds of voice, 180 seconds of additional transcription, 24 analysis calls including up to 12 Astra calls, five web requests and six watch checks. A single automatic investigation may use several calls for extraction, search and synthesis. A zero allowance disables the corresponding operation.
 
-日額で管理する場合は、例えば次のように `.env` に設定します。
+To use a daily estimate instead of positive voice and transcription time limits, set both fields in `.env`. For example, to retain seven days and pause at an estimated US$2 per UTC day, use the following.
 
 ```dotenv
 USAGE_DAYS=7
 DAILY_USD_LIMIT=2.00
 ```
 
-- UTC 0 時（日本時間 9 時）で区切ります。日額制では正の音声・文字起こし秒数枠を日額に置き換え、回数枠と 0 の枠は維持します。`DAILY_USD_LIMIT=0` は有料処理を止めます。
-- 標準料金の概算が上限に達すると新しい処理を停止します。未確定 1 件あたり $0.10 を仮に差し引きます。記録を正常に読めない場合も停止します。同じ保存先で複数の Bot を同時起動しないでください。
-- **請求額の保証はありません。** 処理中のリクエスト、料金変更、記録漏れ、割引、端数処理などで差が出ます。[公式料金表](https://developers.openai.com/api/docs/pricing)を確認し、`npm.cmd run usage` の日別概算と [OpenAI の利用状況](https://platform.openai.com/usage)を同じ UTC の期間・同じキーで照合してください。Web 料金は日別合計に含まれています。
+- The day resets at 00:00 UTC. Per-process call limits and zero time limits still apply. `DAILY_USD_LIMIT=0` blocks paid processing.
+- The bot sets aside US$0.10 per uncertain record and stops new requests when the estimate exhausts the allowance or the ledger becomes unreadable. Run only one instance per ledger.
+- **The estimate is not a billing guarantee.** In-flight requests, price changes, discounts, incomplete records and rounding can affect the bill. Compare `npm run usage` with the [OpenAI usage dashboard](https://platform.openai.com/usage) for the same key and UTC period. Daily totals include web charges. Check the [current rates](https://developers.openai.com/api/docs/pricing).
 
-[導入手順](docs/SETUP.md) ・ [セキュリティ上の問題](SECURITY.md)
+[Setup](docs/SETUP.md) · [Report a security concern](SECURITY.md)

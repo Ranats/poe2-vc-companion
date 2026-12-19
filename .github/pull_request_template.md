@@ -1,10 +1,11 @@
-## どんな場面を改善したか
+## What does this improve?
 
-## 変更内容
+<!-- どんな場面で困っていたか、何を変えたか。English or Japanese is welcome. -->
 
-## 確認したこと
+## How did you test it?
 
-- 実行したテストと、実際に試した範囲
-- 未確認の点や、レビューしてほしいところ
+<!-- Include the checks you ran and what still needs a live test. 実施したテストと未確認の点。 -->
 
-キー、実際の ID、会話、画面キャプチャ、利用記録が差分や本文に入っていないことを確認してください。
+Please exclude API keys, tokens, personal IDs, voice, screenshots and private logs from the diff and description.
+
+キー・個人の ID・音声・画面・利用記録を含めないでください。
