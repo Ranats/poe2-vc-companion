@@ -1,40 +1,42 @@
-# Lutia の処理経路と制約
+# How Lutia handles a question
 
-実装の入口は [src/main.mjs](src/main.mjs) です。ゲーム中の対話はこの PC の Node.js プロセスで完結する構成で、Discord、OpenAI、必要に応じて同じ PC の OBS に接続します。外部のエージェントや定期タスクは起動しません。公開仕様の確認日は 2026 年 12 月 19 日です。
+English | [日本語の設計メモ](docs/ja/DESIGN.md)
 
-## 1. 話者を決める
+The entry point is [src/main.mjs](src/main.mjs). A Node.js process on the host PC talks to Discord, OpenAI and optionally a local OBS instance. Gameplay sessions do not start external agents or scheduled tasks. Public API references were checked on December 19, 2026.
 
-Discord の Bot が参加できるサーバー、テキスト、VC は [channelPolicy](src/discord.mjs) で判定します。Guilds と GuildVoiceStates を購読し、全員同意、ホスト在室、接続状態、チャンネル権限を確認します。Bot のみのチャンネルや、同意を確認できないメンバーがいる場合は処理しません。
+## Identify the speaker
 
-1. Discord の受信側が渡したユーザー ID で Opus ストリームを購読します。発話者の名前、質問文、モデルのツール引数を画面やメモの選択に使いません。
-2. [Windows の呼びかけ判定](src/LocalWake.cs)は、発話単位の PCM だけをローカルで処理します。声で起動した場合は、質問を含む冒頭の発話を会話に渡します。
-3. [Realtime](src/realtime.mjs) は会話中の 1 人を購読し、割り込み時は再生を止めて前の処理を破棄します。Discord の無音抑制には短い無音補完を使い、返答の再生が終わってから次の待ち時間を計ります。`VOICE_API=live` は別の [Live アダプター](src/live.mjs)で、会話時間の扱いが異なります。
+[Channel policy](src/discord.mjs) checks the server, text channel and voice channel. The client uses the Guilds and GuildVoiceStates intents. The host must be present, the connection must be ready, channel permissions must still match and every human participant must consent. Unknown members are treated conservatively.
 
-[Discord の音声接続](https://docs.discord.com/developers/topics/voice-connections)と [@discordjs/voice](https://discord.js.org/docs/packages/voice/0.19.2) を使います。音声受信の継続互換性は保証されていません。Windows での実利用前に音声の送受信と再接続を試してください。
+1. Discord’s receiver supplies the user ID for each Opus stream. A name in a question or a model-supplied user ID cannot select another player’s screen or notes.
+2. The [Windows wake detector](src/LocalWake.cs) processes one utterance at a time locally. A match passes the triggering audio, including the question, to the voice session.
+3. [Realtime](src/realtime.mjs) subscribes to one speaker for the conversation. Interruptions stop playback and cancel previous work. Short silence padding bridges Discord’s silence suppression. The follow-up window starts after playback. `VOICE_API=live` selects the [Live adapter](src/live.mjs), with different conversation timing.
 
-## 2. 本人の映像だけを選ぶ
+The bot uses [Discord voice connections](https://docs.discord.com/developers/topics/voice-connections) and [@discordjs/voice](https://discord.js.org/docs/packages/voice/0.19.2). Voice receive compatibility may change. Validate reception, playback and reconnection on the target Windows host.
 
-[Discord の Voice State](https://docs.discord.com/developers/resources/voice) の配信状態は映像の内容や所有者を証明しません。Bot が Go Live の映像を直接購読する公開手順は確認できていません。非公開 API、ユーザートークン、self-bot、Discord クライアントの改変は使いません。
+## Select the permitted visual input
 
-[CaptureHub](src/capture.mjs) は本人の画面許可を有効期限付きで保持します。
+[Discord’s Voice State](https://docs.discord.com/developers/resources/voice) indicates streaming activity. It does not prove the content of a particular window. We found no public bot procedure for directly subscribing to Go Live video. Lutia uses no user token, self-bot, private viewing protocol or modified client.
 
-- **OBS**　[OBS WebSocket](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md) の認証付きループバック接続で、`GoLive-ユーザーID` のシーンを選びます。対象が 1 つのクロップ済み Discord ウィンドウかを確認し、ソースの設定と配置のハッシュを取得前後で比較します。ウィンドウ内の表示だけが変わる場合は検出できません。
-- **手動静止画**　[Windows ヘルパー](src/GameWindow.cs)がホストの PoE2 ウィンドウを特定します。キー入力から 1 回だけ撮影し、声・ツール・タイマーからは新規撮影できません。ゲームへの操作入力やプロセスメモリの読み取りはありません。
-- **画像処理**　[専用ワーカー](src/pixels.mjs)で JPEG の検査、マスクと切り抜きを処理します。単色や小さすぎる画像などは利用できません。画面が欠けた場合に別の参加者の画像で補いません。
-- **リプレイ**　本人の許可後にメモリ内の短いバッファへ約 2 fps で追加します。静止画では発話開始付近の画像を優先します。動画では [VideoSource](src/video.mjs) がリクエストごとの一時 ID を発行し、モデルの要求する時区間とクロップを検査して、必要な画像だけを返します。[動画入力の仕様](https://developers.openai.com/api/docs/guides/tools-video-understanding)も参照してください。
-- **見守り**　定期確認中も音声対話を優先します。画像のハッシュが同じ場合、出力形式が違う場合、判定値が低い場合、通知が重なる場合などは [通知判定](src/watch.mjs) と実行側で抑制します。
+[CaptureHub](src/capture.mjs) manages a time-limited binding for each speaker.
 
-取得元の切り替え、参加者の変更、撤回で関連する処理を中断します。非同期結果の適用前に同意と処理の有効性を確認します。人の確認が必要な場面と利用上の制約は [画面共有の手順](docs/SCREENS.md) にあります。
+- **OBS.** The bot uses authenticated [OBS WebSocket requests](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md) over loopback. It selects `GoLive-USER_ID`, requires a single cropped Discord window and compares source and transform fingerprints before and after capture. Switching content inside an unchanged window can evade this check.
+- **Manual stills.** The [Windows helper](src/GameWindow.cs) identifies the host’s PoE2 window. A manual shortcut can take one still. Speech, tools and timers cannot trigger a fresh game-window read. The helper sends no game input and reads no process memory.
+- **Pixels.** A [worker thread](src/pixels.mjs) validates JPEGs, applies masks and resizes crops without blocking the voice pump. A missing or unusable frame never falls back to another player.
+- **Replay.** A separate opt-in starts a short, per-user memory buffer sampled around 2 fps. Stills prefer a frame near speech onset. For motion questions, [VideoSource](src/video.mjs) issues a request-scoped video ID, validates time ranges, crops and frame counts, then returns requested frames. See [OpenAI video inputs](https://developers.openai.com/api/docs/guides/tools-video-understanding).
+- **Watch.** Conversation takes priority over new scans. The scanner and [notification policy](src/watch.mjs) suppress identical images, malformed results, low-confidence findings and repeated announcements.
 
-## 3. 質問に必要な情報を調べる
+Changes to membership, sharing, bindings or consent cancel affected work. The bot checks validity again before applying asynchronous results. See [when human checks are necessary](docs/SCREENS.md).
 
-[攻略処理](src/backend.mjs)は音声モデルから質問を受け、画面の要否、直前の映像、音、相場、版によって変わる仕様を分けます。話者のビルドと直近の攻略履歴を使い、必要なら画面を要求します。モデルのツール選択や文字の識別は確率的です。`/poe last` は読み上げ時の要約の元になった攻略回答を表示します。
+## Research the question
 
-Web 検索では公開用語の抽出と実際の検索を別のリクエストにします。通常は GGG 公式ドメインと PoE2DB、相場は公式ドメインと poe.ninja に検索対象を制限します。検索完了の記録と対象ドメインの HTTPS 引用を照合し、根拠がない場合は価格や現行仕様を断言しないように指示します。出典があっても対象リーグ、装備条件、出品と約定の違いを確認してください。
+The [backend](src/backend.mjs) routes game questions to stills, short clips, permitted microphone samples or research as needed. It can include the speaker’s build and recent game history. Tool selection and recognition are probabilistic. `/poe last` displays the latest analysis behind the shorter spoken response.
 
-### 自分の攻略メモを追加する
+Term extraction and web search use separate requests. General research is limited to GGG domains and PoE2DB. Price questions use official domains and poe.ninja. The bot checks for a completed search and HTTPS citations on permitted domains. Always verify the patch, league, item rolls and whether a quoted price represents a listing or a completed sale.
 
-既定ではローカル資料の参照は無効です。追加する場合は **VC と OpenAI への共有を許可できるファイルだけ** を専用フォルダーに入れます。
+### Optional local notes
+
+Local research is disabled by default. Use a dedicated folder containing only material you may share with OpenAI and the voice channel.
 
 ```dotenv
 RESEARCH_ROOT=D:/PoE2-shared-notes
@@ -42,12 +44,12 @@ RESEARCH_ALLOW=build.md,gear/boots.csv
 GAME_VERSION=1.0
 ```
 
-[検索処理](src/core.mjs)はルート外、シンボリックリンク、秘密情報用の特定の名前を除外します。フォルダーを指定すると配下の対象ファイルを再帰的に許可します。読み取り対象は通常 md、txt、json、csv、rst で、py と lua はファイルを明示した場合に限ります。コードの実行は行いません。抜粋と相対パスも送信対象です。名前による除外や伏字だけに頼らないでください。
+[Local search](src/core.mjs) rejects paths outside the root, symbolic links and certain sensitive names. Listing a folder allows eligible files recursively. Supported extensions are md, txt, json, csv and rst. Python and Lua files require explicit file entries and are read as text. Excerpts and relative paths can leave the host PC. Review the allowed content yourself.
 
-[特定形式の評価](src/research.mjs)は許可されたデータが存在し、対応版に一致した場合にだけ有効です。過去の PoB 試算、プレビュー、版不明の資料、プレイ中の実測を区別します。個人の研究データは配布物に含めません。
+[Specialized evaluators](src/research.mjs) run only with allowed datasets and matching versions. Keep prior Path of Building simulations, previews, unknown versions and in-game measurements distinct. Private research datasets are not distributed.
 
-## 4. 費用と保持を制御する
+## Enforce limits
 
-[設定の読み込み](src/settings.mjs)はこのインストール先の `.env` だけを参照します。[料金計算](src/metrics.mjs)は既知の標準料金を使用し、使用量が欠けた場合などは未確定として記録します。日額制では [UTC 日別記録](src/usage.mjs) を再起動後も読み込みます。制限と外部に送る情報は [送信内容と費用](PRIVACY.md) を参照してください。
+[Settings](src/settings.mjs) are read only from this installation’s `.env`. [Cost estimates](src/metrics.mjs) use known standard rates and mark incomplete or unpriced calls as uncertain. Daily mode restores the [UTC ledger](src/usage.mjs) after a restart. See [privacy and costs](PRIVACY.md) for provider boundaries, retention and limitations.
 
-[README](README.md) ・ [検証状況](STATUS.md) ・ [開発に参加する](CONTRIBUTING.md)
+[Overview](README.md) · [Test coverage](STATUS.md) · [Contributing](CONTRIBUTING.md)

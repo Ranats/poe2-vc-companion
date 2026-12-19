@@ -1,22 +1,22 @@
-# Discord の画面共有を使って相談する
+# Ask about a Discord stream
 
-「ルティア、この装備どう？」のように声だけで質問する構成では、**人が Discord で見ている配信**を OBS で切り抜きます。質問した人に登録された映像だけが対象です。
+English | [日本語の画面共有ガイド](ja/SCREENS.md)
 
-## 使う前に
+Lutia can use the speaker’s stream to answer “ルティア、この装備どう？” (“Lutia, what do you think of this item?”). A person watches the stream in the official Discord desktop app and isolates the game video in OBS. The bot cannot directly subscribe to Go Live video.
 
-- [GGG の開発者向け規定](https://www.pathofexile.com/developer/docs#policy) は、画面やクリップボードの読み取りを手動キー操作 1 回につき 1 回に制限しています。視聴中の配信を介した自動取得や定期確認が例外になるという記載は確認できていません。配信経由の機能は実験段階です。適用条件が不明な場合は無効のままにし、必要に応じて運営元に確認してください。
-- [Discord の Go Live 案内](https://support.discord.com/hc/en-us/articles/360040816151-Go-Live-and-Screen-Share)と[開発者ポリシー](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy)を確認してください。視聴できることと、外部の AI に送信できることは別です。参加者、配信者、映り込む人の許可とコンテンツの利用条件を確認します。
-- 初期設定は画面機能が無効です。音声、画面、直近の映像保持、定期送信の許可は独立しています。録画ファイルを作る必要はありません。
+## Before enabling capture
 
-## 配信を OBS に登録する
+[Grinding Gear Games’ policy](https://www.pathofexile.com/developer/docs#policy) limits reads of the screen or clipboard to one per manual key press. Violations can put accounts at risk. We have not confirmed an exception for third-party stream analysis. Automatic stream capture, continuous replay and periodic checks are experimental and disabled by default. If the rules are unclear for your situation, leave them off and use voice or text. You can test these paths with synthetic frames in `npm run demo`.
 
-### ホストが PC で準備する
+Review [Discord’s Go Live guide](https://support.discord.com/hc/en-us/articles/360040816151-Go-Live-and-Screen-Share) and [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy). Permission to view a stream alone does not establish permission to process it with an external AI service. Confirm the applicable terms, the streamer’s consent, and permission from anyone who could be seen or heard.
 
-1. [導入手順](SETUP.md)で、ご自身のキーを使った音声対話まで確認します。公式 Discord デスクトップアプリで対象者の Go Live を視聴し、配信を専用ウィンドウにポップアウトします。配信者にはゲームのウィンドウだけを共有してもらいます。
-2. [OBS Studio](https://obsproject.com/) を起動します。ツールから [WebSocket サーバー](https://obsproject.com/kb/remote-control-guide)とパスワード認証を有効にしてください。接続は同じ PC からだけ行います。ルーターのポート開放は不要です。
-3. OBS でシーンを作ります。名前は `GoLive-` に配信者の Discord **ユーザー ID** をつなげたものです。例は `GoLive-123456789012345678` です。
-4. そのシーンには、閲覧中の `Discord.exe` の**ウィンドウキャプチャ**を 1 つだけ追加します。OBS のプレビューで Alt を押しながら端をドラッグし、配信映像だけを残します。チャット、通知、顔、ほかのタイル、タイトルバーを除き、ゲーム映像をキャンバスに合わせます。画面全体のキャプチャや、複数ソースの合成は登録できません。
-5. `.env` の以下の項目を編集します。`OBS_WS_PASSWORD` には自分の OBS で表示したパスワードを入れます。コメント記号の `#` を含む値などは引用符で囲みます。Bot を再起動してください。
+## Set up a stream on the host PC
+
+1. Complete [voice setup](SETUP.md). Have the streamer share only the game window. Open their stream in a dedicated pop-out in the official Discord desktop client.
+2. Start [OBS Studio](https://obsproject.com/). In Tools, enable the [WebSocket server](https://obsproject.com/kb/remote-control-guide) and password authentication. Lutia accepts only a local connection. Do not forward the port.
+3. Create a scene named `GoLive-` followed by the streamer’s Discord **user ID**, for example `GoLive-123456789012345678`.
+4. Add exactly one visible **Window Capture** source targeting the `Discord.exe` pop-out. Alt-drag its edges in the OBS preview to crop the video. Exclude chat, notifications, faces, other tiles and the title bar. Fit the cropped game view to the canvas. Display Capture and scenes with multiple sources are rejected.
+5. Edit these fields in `.env`. Enter your own OBS password locally. Quote values containing `#`. Restart the bot after editing.
 
 ```dotenv
 OBS_STREAM_ANALYSIS=1
@@ -26,61 +26,61 @@ LOCAL_POE2=0
 WAKE_STT=1
 ```
 
-複数人の配信を同時に扱う場合は、個別に固定したウィンドウとシーンを用意し、`OBS_FRIEND_ID` は空にします。この値を設定すると登録対象が 1 人に限定されます。ウィンドウを固定できない環境では 1 人ずつ扱い、切り替え前に `/poe reset` を実行します。
+For multiple streamers, use a dedicated, stable window and scene per person and leave `OBS_FRIEND_ID` empty. Setting it restricts registration to one person. If you cannot keep windows isolated, use one stream at a time and run `/poe reset` before switching.
 
-### 撮影せずに設定を点検する
+### Check the setup without taking a picture
 
 ```powershell
 npm.cmd run doctor -- --check-obs
 ```
 
-認証と対象シーンの構成を確認します。画像の取得、シーンの変更、Discord や OpenAI への接続は行いません。正常でも、**映っている人や画面の内容までは判定できません**。ホストと配信者が実際のプレビューで範囲を確認してください。
+This checks authentication and scene structure locally. It does not take screenshots, alter scenes, contact Discord or call OpenAI. **It cannot identify the person on screen.** The host and streamer must check the actual content of the preview together.
 
-`SCREEN_MASKS` に `左,上,幅,高さ` をクロップ後の画像に対する整数パーセントで指定すると、取り込み後、バッファへの保存や外部送信の前に黒く塗ります。例として `0,0,30,12;75,0,25,8` は左上と右上を隠します。最大 8 か所です。マスクは PC 内での画像取得自体を防ぎません。
+To hide additional regions, set `SCREEN_MASKS` to up to eight rectangles in integer percentages of the cropped image. The format is `left,top,width,height`. For example, `0,0,30,12;75,0,25,8` covers corners at the top left and top right. Masks are applied after local capture and before replay storage or external transmission.
 
-### VC で本人が許可する
+### Register and grant permission
 
-| 担当 | 操作 |
+| Who | Action |
 | --- | --- |
-| ホスト | VC に入り、`/poe join wake:true` を実行。参加確認のボタンを押します。 |
-| 全員 | ほかの人は指定テキストで `/poe consent` を開き、音声利用に同意します。 |
-| ホスト | 本人が配信中であることを確かめ、`/poe bind user:配信者` でシーンを登録します。 |
-| 配信者 | `/poe status` の「自分の配信の参照を許可」を押します。`/poe screen enabled:true` でも許可できます。 |
-| 配信者 | 装備の説明を表示して「ルティア、この指輪の耐性、今の装備と比べてどう？」と聞きます。 |
+| Host | Join the voice channel, run `/poe join wake:true` and confirm voice consent. |
+| Everyone else | Run `/poe consent` in the chosen text channel and review the terms. |
+| Host | Confirm the user is streaming and run `/poe bind user:`, selecting that person. |
+| Streamer | Run `/poe status` and click **自分の配信の参照を許可** (allow my stream). You can also run `/poe screen enabled:true`. |
+| Streamer | Show an item tooltip and ask about it. Ask Lutia to repeat the item name and a visible number so you can spot a stale frame or a misread. |
 
-初めての質問では、アイテム名と読めた数値を答えてもらうと、映像のずれや小さな文字の読み違いを確認できます。`/poe last` で自分の攻略回答と利用した画面の情報、取得できた出典を再表示できます。
+Use `/poe last` to see the analysis, the visual input used and any sources. This is only visible to you.
 
-## 自動参照、連続リプレイ、見守りの違い
+## Choose how much to share
 
-| 許可する機能 | PC 内での動作 | OpenAI に送るタイミング |
+| Permission | Local behavior | When images go to OpenAI |
 | --- | --- | --- |
-| 画面参照 | 画面が必要な質問の処理時に、本人の配信を自動で 1 枚取得 | 質問への回答時。自動調査が有効なら検索用語の抽出にも使います。 |
-| `/poe replay enabled:true` | 約 0.5 秒間隔で取得し、既定で直近 12 秒を本人別のメモリに保持 | 直前の動きを聞かれたときに必要な画像を送ります。静止画の質問でも、発話検出直前の画像を優先します。 |
-| `/poe watch enabled:true` | 既定で 90 秒間隔。ほかの会話中は見送ります。 | 最初の確認時と、その後に画像が前回と異なる場合に定期送信。重要な表示を検出すると VC へ音声で通知します。 |
+| Screen analysis | Takes one still when a question needs the speaker’s screen. | During question processing, including extraction of search terms when automatic research is enabled. |
+| `/poe replay enabled:true` | Samples approximately twice per second. Keeps a rolling 12 seconds in memory per speaker by default. | When a question needs a clip or a frame close to the start of speech. |
+| `/poe watch enabled:true` | Checks periodically, every 90 seconds by default. Skips checks during active conversations. | The first check and subsequent changed images can be sent even when nobody asks a question. Important findings may be announced to the channel. |
 
-リプレイは無音で、配信音を含みません。`REPLAY_SECONDS` は 4〜20 秒。最大 40 枚と画像文字列の合計サイズに制限があるため、実際の保持期間は短くなる場合があります。動きの質問は標準で直前 6 秒、最長 8 秒、最大 16 枚を参照します。静止画の質問は発話検出の直前 900 ミリ秒以内に画像があれば使い、該当画像がなければ処理時の配信を取得します。細かい文字や短い攻撃は見落とすことがあります。
+**Replay.** The buffer contains silent frames. Set `REPLAY_SECONDS` between 4 and 20. The 40-frame and memory limits can shorten the available history. A motion question uses the previous 6 seconds by default, up to 8 seconds and 16 frames. For stills, Lutia prefers the nearest buffered image from the 900 ms before speech detection. If there is no matching frame, it requests the current view. Short attacks, small text and delayed streams can produce incomplete answers.
 
-見守りは既定で起動ごとに VC 全体で 6 回まで確認します。変化がなかった場合も確認枠を消費します。通知はモデルの判定値が既定で 0.90 以上、根拠の表示があるものに限ります。本人ごとに少なくとも 180 秒、VC 全体で 30 秒は通知を空けます。緊急警告を確実に伝える用途には向きません。
+**Periodic checks.** The default allowance is six checks across the whole channel per process. An unchanged view consumes a check but skips AI analysis. Alerts require visible evidence and a model confidence score of at least 0.90 by default. Alerts are spaced at least 180 seconds apart per speaker and 30 seconds apart across the channel. Do not rely on these alerts for time-critical decisions.
 
-**停止**には各コマンドの `enabled:false` を使います。`/poe screen enabled:false` は自分の画面、リプレイ、見守りをまとめて停止します。`/poe reset` はホストが全員の画面登録を解除する操作です。`/poe off` は本人の音声同意も取り消します。
+**Stop sharing.** Use `enabled:false` on each command to disable that feature. `/poe screen enabled:false` stops your screen access, replay and periodic checks together. The host can clear all screen bindings with `/poe reset`. Use `/poe off` to withdraw voice consent as well.
 
-## 配信が変わるとき
+## When the stream changes
 
-参加者の入退室や配信の開始・停止で、処理中の会話と画面登録をリセットします。新しい参加者の同意を確認して再登録してください。登録は既定で 15 分間です。OBS の取得元やクロップ設定が変わった場合も登録が解除されます。
+A person joining or leaving, or a stream starting or stopping, resets active conversations and screen bindings. Confirm consent and register again. Registrations expire after 15 minutes by default. Changes to the OBS source or its crop can also invalidate a registration.
 
-同じウィンドウの内側だけが別の配信やチャットに切り替わると、設定値の照合だけでは検出できないことがあります。**切り替え前に `/poe reset`** を実行します。映像が黒い、古い、判読できないときは、Discord と OBS の最小化を戻し、プレビューを確認して再登録してください。
+Switching the content **inside the same window** may escape detection. Always run `/poe reset` before switching streams. If an image is black or stale, restore minimized Discord and OBS windows, check the preview and register again.
 
-## ホストのゲーム窓を手動で 1 枚撮影する
+## Take one manual still of the host’s game window
 
-Windows では `LOCAL_POE2=1` を指定すると、ホスト本人にはこの方式が優先されます。Discord でゲームを共有し、全員が音声に同意した後、ホストが `/poe status` の画面許可ボタンを押します。実際の取得対象はこの PC の PoE2 ゲーム窓です。Discord の配信先を自動判別しているわけではありません。
+On Windows, `LOCAL_POE2=1` gives the host’s game window priority over OBS for their own questions. The host must be streaming in Discord, everyone must consent to voice, and the host must allow screen use in `/poe status`. The captured window is the PoE2 process on the host PC. Discord’s streaming flag does not tell Lutia which game or window is being shared.
 
-- `LUTIA_HOTKEY=F8` なら、会話を開始するキー操作で 1 枚撮影します。終了操作では撮影しません。
-- `LUTIA_SNAPSHOT_KEY=F9` なら、F9 を押したときに 1 枚更新します。キーを無効にする値は `off` です。
-- 写真は既定 30 秒で失効します。`SNAPSHOT_SECONDS` は 5〜90 秒です。撮り直すと古い画像は使えません。
-- この経路では音声やモデルから撮影を開始できません。連続リプレイと見守りは利用できません。
+- With `LUTIA_HOTKEY=F8`, the key press that starts a conversation takes one still. The press that ends it takes none.
+- With `LUTIA_SNAPSHOT_KEY=F9`, each manual press refreshes the still. Use `off` to disable that shortcut.
+- A still expires after 30 seconds by default. `SNAPSHOT_SECONDS` accepts 5–90 seconds. Replacing the image invalidates the previous one.
+- Voice, model requests, replay and periodic checks cannot trigger direct game-window capture.
 
-### 以前から使っている場合
+## Upgrading an existing installation
 
-`npm.cmd run setup` は既存の `.env` を変えません。OBS のパスワードだけが入っている旧設定では、自動で配信分析は始まりません。利用条件を確認した場合に `OBS_STREAM_ANALYSIS=1` を追加します。標準の導入では `Start-Lutia-OBS.cmd` は OBS の診断を行います。既存の専用ポータブル OBS がある場合に限り、従来のウィンドウ選択補助を起動します。後者は選択した入力と使用中のシーンを変更するため、録画・配信中には使わないでください。
+`npm run setup` leaves your existing `.env` alone. An existing OBS password by itself does not enable stream analysis. Add `OBS_STREAM_ANALYSIS=1` only after checking the relevant rules and permissions. In a standard installation, `Start-Lutia-OBS.cmd` runs the OBS diagnostic. Existing installations with a dedicated portable OBS copy instead open the legacy window picker. Selecting an input there changes the active OBS scene and source, so avoid using it while recording or broadcasting.
 
-[導入手順](SETUP.md) ・ [送信内容と費用](../PRIVACY.md) ・ [検証状況](../STATUS.md)
+[Setup](SETUP.md) · [Privacy and costs](../PRIVACY.md) · [Known limitations](../STATUS.md)

@@ -1,89 +1,104 @@
-# Windows で自分の Bot を動かす
+# Run your own Discord bot on Windows
 
-初回は AI を使わず、Discord の接続と再生だけ確認します。導入先は自分で管理できるサーバーと Windows PC を想定しています。ホストは Bot を起動する人です。
+English | [日本語の導入手順](ja/SETUP.md)
 
-## 1. 設定ファイルを作る
+Start with a Discord playback test. You can confirm the channel permissions and audio setup before making a paid API call. The person running the bot is the **host**.
 
-[Node.js 24](https://nodejs.org/) をインストールし、[README](../README.md) に沿ってソースを取得します。PowerShell をプロジェクトのフォルダーで開き、まだ依存関係を入れていなければ先に `npm.cmd ci --ignore-scripts` を実行してください。
+## 1. Create local settings
+
+Install [Node.js 24](https://nodejs.org/), then [get the source and install dependencies](../README.md). Open PowerShell in the project folder.
 
 ```powershell
 npm.cmd run setup
 notepad.exe .env
 ```
 
-`setup` は `.env.example` から未入力の `.env` を作ります。既存のファイルには上書きしません。更新時は例との差分を確認し、新しい項目だけ手元のファイルに追加します。変更の反映には Bot の再起動が必要です。
+Setup creates `.env` from `.env.example` and leaves existing settings intact. After an update, compare the example with your local file, add any new fields you need and restart the bot. Keep `.env` private. Never put real credentials in the example.
 
-## 2. Discord に Bot を追加する
+## 2. Add the bot to Discord
 
-1. [Discord Developer Portal](https://discord.com/developers/applications) で自分用のアプリを作成します。Bot ページで発行した **Bot トークン**を `DISCORD_TOKEN` に入れます。アプリの Client Secret や個人アカウントのトークンは使えません。
-2. サーバーへのインストール（Guild Install）で `bot` と `applications.commands` を選びます。[Discord の手順](https://docs.discord.com/developers/quick-start/getting-started)に従い、アプリのインストールを許可できるアカウントで対象サーバーに追加します。非公開 Bot の場合はアプリ所有者から追加してください。
-3. コマンド用の通常テキストチャンネルと、通常の VC を用意します。Bot の管理者権限、メッセージ本文の取得、特権インテントは不要です。参加者にはテキストの閲覧とアプリコマンドの使用、VC への接続・発言を許可します。
-4. Discord のユーザー設定で開発者モードを有効にし、各項目を右クリックして ID をコピーします。値は数字だけです。ホストに指定するのは操作する人のユーザー ID です。
+1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications). Obtain its **bot token** on the Bot page. Never use a Discord user token or the application’s client secret.
+2. Select the `bot` and `applications.commands` scopes for Guild Install. Follow [Discord’s installation guide](https://docs.discord.com/developers/quick-start/getting-started) using an account allowed to install the application on your server. The bot needs neither Administrator nor privileged intents.
+3. Create a regular text channel for commands and a regular voice channel. Give participants access to both channels, permission to use application commands, and permission to connect and speak.
+4. Enable Developer Mode in Discord and use **Copy ID** on the server, text channel and host’s own profile. Paste just the numbers in `.env`.
 
-| `.env` の項目 | 入れるもの |
+| Field | Value |
 | --- | --- |
-| `DISCORD_TOKEN` | 上記の Bot トークン |
-| `DISCORD_GUILD_ID` | 対象サーバーの ID |
-| `DISCORD_TEXT_CHANNEL_ID` | コマンド用テキストチャンネルの ID |
-| `OWNER_ID` | ホスト自身の Discord ユーザー ID |
-| `OPENAI_API_KEY` | 初回テストでは空欄 |
+| `DISCORD_TOKEN` | The token for your bot |
+| `DISCORD_GUILD_ID` | The server ID |
+| `DISCORD_TEXT_CHANNEL_ID` | The text channel ID |
+| `OWNER_ID` | The host’s Discord user ID |
+| `OPENAI_API_KEY` | Leave blank for the playback test |
 
-既定では次の制限を両方確認します。カテゴリーから継承している権限にも注意してください。
+By default, both channels must be private. Check permissions inherited from the category as well.
 
-| 対象 | `@everyone` で拒否する権限 | Bot に許可する権限 |
+| Channel | Deny for `@everyone` | Allow for the bot |
 | --- | --- | --- |
-| コマンド用テキスト | チャンネルを見る | チャンネルを見る、メッセージを送信 |
-| 通常の VC | チャンネルを見る、接続 | チャンネルを見る、接続、発言 |
+| Text | View Channel | View Channel, Send Messages |
+| Voice | View Channel, Connect | View Channel, Connect, Speak |
 
-既存の共有チャンネルを使う場合に限り、`DISCORD_SHARED_PAIR` に `サーバーID:テキストID:VCのID` を半角数字とコロンで設定します。先頭の 2 つは上の設定と一致させます。例外はこの組だけです。結果投稿は強制的に無効になります。Bot は操作案内を実行者だけに返し、音声の返事は VC で再生します。
+To use an existing shared channel, set `DISCORD_SHARED_PAIR` to `serverID:textChannelID:voiceChannelID`. The first two numbers must match the settings above. This exception applies to that one combination only. Replies to controls are private to the caller and the bot will never post results to the shared text channel. Everyone in the voice channel can hear spoken answers.
 
-## 3. チャイムを確認する
+## 3. Test the connection without an AI key
 
 ```powershell
 npm.cmd run doctor -- --strict
 npm.cmd start
 ```
 
-`doctor` は通常、ローカルの設定と Opus の変換を確認します。`--strict` は必須設定の不足などで失敗します。トークンの有効性、Discord の権限、OpenAI モデルの利用可否は起動・利用時に確認してください。次回からは `Start-Lutia.cmd` でも起動できます。
+The standard diagnostic checks local configuration and the Opus codec. Strict mode fails for incomplete required settings. The bot only tests credentials and permissions when you connect. You can also launch it with `Start-Lutia.cmd`.
 
-- コンソールに登録完了が出たら、指定テキストでホストが `/poe status` を実行します。ホストが VC に入って `/poe join` を実行してください。
-- ホストは参加確認のボタンを押します。ほかの人は同じテキストで各自 `/poe consent` を実行します。操作案内は本人だけに見えます。
-- 全員が同意したら、ホストが `/poe test` を実行します。3 音のチャイムが聞こえたら成功です。キーが空の間はマイクを受信せず、AI も画面も使いません。
-- `/poe stop` で Bot が退出します。プロセスの終了はコンソールで Ctrl+C です。
+- After command registration, run `/poe status` in the chosen text channel. Join the voice channel and run `/poe join`.
+- The host clicks the confirmation button. Each other participant runs `/poe consent` in the same text channel.
+- When everyone has agreed, the host runs `/poe test`. Listen for three notes. With no OpenAI key, the bot joins deafened, never subscribes to microphones and cannot start AI processing.
+- Run `/poe stop` to leave the voice channel. Use Ctrl+C in the terminal to exit.
 
-## 4. 音声で相談する
+## 4. Talk to Lutia
 
-[料金とデータの扱い](../PRIVACY.md)を全員で確認し、ホスト自身が用意した [OpenAI の API キー](https://platform.openai.com/api-keys) を `OPENAI_API_KEY` に設定します。課金先を区別するため、専用キーの利用を推奨します。キーは平文の `.env` に入るため、共有フォルダーや公開リポジトリに置かないでください。
+Read [what gets sent and who pays](../PRIVACY.md) with your group. Put [your own OpenAI API key](https://platform.openai.com/api-keys) in `OPENAI_API_KEY`. Use a dedicated key to track spending. The bot reads this installation’s `.env` file, even if the PC already has another OpenAI key in its environment.
 
-再起動後、ホストが `/poe join wake:true` を実行します。今度は各自が音声の送信条件を確認して同意ボタンを押します。`/poe status` が「全員同意 済」「ローカル有効」になったら「ルティア、聞こえる？」と呼んでみてください。呼びかけを使わない場合は `/poe join wake:false` で入り、`/poe talk` の「聞いています」を待ってから話します。
+Restart the bot and join with `/poe join wake:true`. Each participant reviews the voice terms with `/poe consent` and clicks the confirmation button. The current Discord UI and voice replies are in Japanese.
 
-| 操作 | 使い方 |
+| Japanese text | Meaning |
 | --- | --- |
-| `/poe build summary:氷罠、火耐性が不足` | 自分のビルドメモを登録。引数を省くと内容を表示します。 |
-| `/poe talk` ・ `/poe done` | 自分の会話の開始と終了。会話できるのは一度に 1 人です。 |
-| `/poe talk audio:true` | その会話だけ音の質問で自分の直近のマイク音声も分析。配信音は取得しません。 |
-| `/poe last` | 自分の攻略回答と出典を再表示。雑談は対象外です。 |
-| `/poe lookup query:Freezing Trap` | Web 検索を有効にしたときに、公開用語を指定して検索します。 |
-| `/poe metrics` | 起動後の VC 全体の概算料金と測定できた待ち時間を表示します。 |
-| `/poe forget` ・ `/poe off` | 自分の保持データを消去。`off` は同意も撤回し、全員の処理を停止します。 |
+| 今回のVCで音声に同意する | Consent to voice processing for this session |
+| 送信・保存の詳細 | Show what is sent and retained |
+| 全員同意 済 | All participants have agreed |
+| ローカル有効 | Local wake-word detection is active |
+| 聞いています | Lutia is listening |
+| 自分の配信の参照を許可 | Allow analysis of my stream |
 
-### 設定の選び方
+Try saying “ルティア、聞こえる？” (“Lutia, can you hear me?”). Windows Japanese speech recognition is required for local wake detection. To skip it, join with `/poe join wake:false`, then run `/poe talk` and wait for the listening message.
 
-- **毎回声で呼ぶ**　`WAKE_STT=1` を指定すると `/poe join` の既定が呼びかけ有効になります。Windows の日本語音声認識が必要です。全員の同意後に PC 内で「ルティア」「ミミック」「GPT」を判定し、検出した発話全体を送ります。誤検出や聞き逃しは起こり得ます。
-- **ホストがキーで会話を始める**　`LUTIA_HOTKEY=F8` に設定します。開始音の後に話し、もう一度押すと終了します。`Ctrl+Alt+L`、`Ctrl+Shift+L`、`off` も選べます。キーは VC 参加中に PC 全体で有効になります。
-- **画面を見せる**　[画面共有の手順](SCREENS.md)へ進んでください。画面・リプレイ・見守りの許可は音声同意と別です。
-- **仕様や相場も調べる**　手動検索は `WEB_SEARCH=1`。質問に応じた自動調査も使うなら `AUTO_RESEARCH=1` を追加します。調べたい対象に `GAME_VERSION` を合わせてください。検索は有料で、出典が取れない場合もあります。
-- **料金を抑える**　標準の `gpt-realtime-2.1` から `REALTIME_MODEL=gpt-realtime-2.1-mini` に変更できます。攻略回答と映像分析のモデルは別です。利用可能なモデルと予算は自分のアカウントで確認してください。
-- **受付状態を表示する**　`VC_INDICATOR=1` は Bot のニックネームの先頭に色を付けます。表示はサーバー全体に及びます。既存のニックネーム、文字数、変更権限によっては反映されません。🟡 は呼びかけ待ち、🟢 は会話中の本人が名前なしで話せる状態です。
+### During a session
 
-## 困ったとき
-
-| 症状 | 最初に確認すること |
+| Command | Effect |
 | --- | --- |
-| `/poe` が出ない | 起動端末の登録完了、インストール先、ID、コマンドの権限を確認します。Bot は起動時に指定サーバーの自分の `/poe` だけを登録・更新します。 |
-| VC に入れない、無音 | 通常の VC か、権限や共有ペアが正しいか、サーバーミュート、UDP、`doctor` の音声依存関係を確認します。 |
-| 呼んでも反応しない | `/poe status` で同意待ち人数、別の人との会話、受付状態、残り枠を確認し、`/poe talk` で切り分けます。 |
-| AI に接続できない | キーの有無、対象 API・モデルへのアクセス、請求設定、利用枠を確認します。キーを他人に見せないでください。 |
-| 配信が読めない | 人の出入りや共有変更で登録は解除されます。[OBS の診断](SCREENS.md)から再確認します。 |
+| `/poe build summary:氷罠、火耐性が不足` | Save personal notes, here “ice traps, low fire resistance.” Omit the argument to read them. |
+| `/poe talk` and `/poe done` | Start or end your conversation. Only one person talks to the bot at a time. |
+| `/poe talk audio:true` | Allow a second analysis of your recent microphone audio for sound questions during this conversation. Stream audio is unavailable. |
+| `/poe last` | Privately redisplay your latest game analysis and available sources. Ordinary conversation is excluded. |
+| `/poe lookup query:Freezing Trap` | Search for public game terms if web search is enabled. |
+| `/poe metrics` | Check shared estimated costs and measured timings since startup. |
+| `/poe forget` and `/poe off` | Clear your retained data. The latter also withdraws consent and pauses processing for everyone. |
 
-[README に戻る](../README.md)
+### Optional settings
+
+- **Voice activation.** Set `WAKE_STT=1` to enable it by default. The local recognizer listens for ルティア, ミミック or GPT pronounced in Japanese. A match sends the whole triggering utterance, including false positives.
+- **Host shortcut.** Set `LUTIA_HOTKEY=F8` to start a conversation, wait for the tone and press again to finish. Other choices are `Ctrl+Alt+L`, `Ctrl+Shift+L` and `off`. These are system-wide shortcuts while the bot is in voice.
+- **Screen questions.** See the [stream and replay guide](SCREENS.md). Each person grants separate permissions for screen analysis, replay and periodic checks.
+- **Game research.** Set `WEB_SEARCH=1` for manual search. Add `AUTO_RESEARCH=1` for research during relevant questions. Set `GAME_VERSION` to the version you play. Searches can incur charges even when they yield no usable source.
+- **Voice cost.** You can change `REALTIME_MODEL` from `gpt-realtime-2.1` to `gpt-realtime-2.1-mini`. This leaves the research and video models unchanged. Check model access and billing on your own account.
+- **Listening indicator.** `VC_INDICATOR=1` adds a colored dot to the bot’s server-wide nickname when possible. Yellow means waiting for a wake word. Green means the current speaker can continue without one. Permissions, nickname length or an existing nickname can prevent updates.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| No `/poe` command | Confirm registration in the terminal, the server ID and permission to use commands. Startup registers or updates the bot’s own `/poe` command in the selected server. |
+| Cannot join or hear the bot | Check voice channel type, permissions, server mute, the shared pair, UDP access and the codec report from `doctor`. |
+| No answer | Check consent, whether another person is talking to Lutia and remaining allowances with `/poe status`. Try `/poe talk` to bypass the wake detector. |
+| AI connection fails | Check the local key, model access, usage limits and billing. Keep your key out of bug reports. |
+| Lost stream access | Changes to membership or sharing clear registrations. Run the [OBS diagnostic](SCREENS.md) and register again. |
+
+[Back to the README](../README.md)

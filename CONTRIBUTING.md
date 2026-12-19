@@ -1,46 +1,52 @@
-# 気軽に触ってみる
+# Contributing to Lutia
 
-[このリポジトリを Fork](https://github.com/Ranats/poe2-vc-companion/fork) して、自分のコピーを手元に置いてください。Node.js 24 と Git で始められます。デモと自動テストには Discord も OpenAI のキーも不要です。
+English | [日本語の開発手順](docs/ja/CONTRIBUTING.md)
 
-```powershell
+A small bug fix, an example that reproduces a missed question, or a clearer setup step is welcome. You can run the demo and automated tests without a Discord account, an API key or a game installation.
+
+## Start with a fork
+
+[Fork this repository](https://github.com/Ranats/poe2-vc-companion/fork). Install Node.js 24 and Git, then replace `YOUR-ACCOUNT` with your GitHub username. In Windows PowerShell you can use `npm.cmd` in place of `npm`.
+
+```sh
 git clone https://github.com/YOUR-ACCOUNT/poe2-vc-companion.git
 cd poe2-vc-companion
 git switch -c improve-first-run
-npm.cmd ci --ignore-scripts
-npm.cmd run demo
-npm.cmd test
+npm ci --ignore-scripts
+npm run demo
+npm test
 ```
 
-`YOUR-ACCOUNT` は自分の GitHub ユーザー名に置き換えます。VC に接続する場合は [自分の Bot とキーで設定](docs/SETUP.md) してください。
+To try voice chat, [configure your own bot and key](docs/SETUP.md). The host pays for every participant’s API use.
 
-## どこを触るか
+## Pick a small change
 
-| 気になるところ | 入口 | 小さな変更の例 |
+| Area | Start here | One idea |
 | --- | --- | --- |
-| 初回設定 | [doctor.mjs](src/doctor.mjs)、[SETUP.md](docs/SETUP.md) | 詰まった箇所の案内を直す |
-| 話しかけ方 | [core.mjs](src/core.mjs)、[video.mjs](src/video.mjs) | 「これ」「さっき」の言い回しを試験に加える |
-| 映像が読めないとき | [capture.mjs](src/capture.mjs)、[media.test.mjs](test/media.test.mjs) | 合成画像で表示切り替えや欠落を再現する |
-| 回答や通知 | [backend.mjs](src/backend.mjs)、[watch.mjs](src/watch.mjs) | 読み上げの長さや重複通知の抑制を調整する |
+| Setup | [doctor.mjs](src/doctor.mjs), [setup guide](docs/SETUP.md) | Explain the first error you encountered. |
+| Voice questions | [core.mjs](src/core.mjs), [video.mjs](src/video.mjs) | Add an example of a Japanese phrase that should select a still or replay. |
+| Lost images | [capture.mjs](src/capture.mjs), [media tests](test/media.test.mjs) | Reproduce a missing frame using synthetic images. |
+| Answers and alerts | [backend.mjs](src/backend.mjs), [watch.mjs](src/watch.mjs) | Improve short answers or reduce duplicate alerts. |
 
-[設計と制約](DESIGN.md)と[検証状況](STATUS.md)も参考にしてください。動作確認だけ、ドキュメントだけの PR も歓迎します。
+Read [how the bot works](DESIGN.md) and [what has been tested](STATUS.md). Keep permissions independent, preserve speaker isolation and avoid sending live audio or images in tests. If you change public instructions, keep the English and Japanese pages linked and in sync.
 
-## PR を送る
+## Send a pull request
 
-変更したファイルだけを `git add` し、以下を確認します。
+Stage only the files you intend to publish with `git add`. Review their contents before pushing.
 
-```powershell
+```sh
 git diff --cached --check
-npm.cmd run check:public
-npm.cmd run check
-npm.cmd test
+npm run check:public
+npm run check
+npm test
 git diff --cached --stat
 ```
 
-`check:public` は Git のインデックスを調べます。検出できる情報は限られるので、差分も自分で確認してください。実際のキー、ID、録音、画面、利用記録、個人の研究資料や `.env` は含めないでください。
+The public-file check scans the Git index. It cannot catch every secret. Exclude credentials, real IDs, recordings, screenshots, personal research, usage logs and filled-in `.env` files. [Report security concerns privately](SECURITY.md).
 
-```powershell
-git commit -m "初回の案内を改善"
+```sh
+git commit -m "Clarify first-run setup"
 git push -u origin improve-first-run
 ```
 
-GitHub で **Compare & pull request** を開き、送り先に `Ranats/poe2-vc-companion` の `main` を選びます。気になった場面、変えたこと、試せた範囲を書いてください。実機で未確認でも、その旨が分かれば大丈夫です。コードの提供には [MIT ライセンス](LICENSE)が適用されます。
+Choose **Compare & pull request** on GitHub and target `Ranats/poe2-vc-companion` → `main`. Describe the situation, the change and what you could verify. It is fine to say that live voice chat remains untested. English and Japanese submissions are welcome. Contributions are distributed under the [MIT license](LICENSE).
