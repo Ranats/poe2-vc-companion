@@ -11,10 +11,10 @@ import {cliOptions} from '../src/cli.mjs';
 
 test('CLI language does not weaken strict or OBS diagnostics, and errors never echo unexpected input',()=>{
   const en=cliOptions({args:[]});
-  const ja=cliOptions({args:['--lang=ja','--check-obs','--strict'],diagnostics:true});
+  const ja=cliOptions({args:['--lang=ja','--check-obs','--strict','--verbose'],diagnostics:true});
   assert.equal(en.txt('English','日本語'),'English');
   assert.equal(ja.txt('English','日本語'),'日本語');
-  assert.ok(ja.checkObs && ja.strict);
+  assert.ok(ja.checkObs && ja.strict && ja.verbose);
   assert.equal(en.checkObs,false);
   assert.throws(()=>cliOptions({args:['--token=private-value']}),error=>!error.message.includes('private-value'));
   assert.throws(()=>cliOptions({args:['--lang=private-value']}),error=>!error.message.includes('private-value'));

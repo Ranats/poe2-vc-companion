@@ -7,12 +7,13 @@ export function cliOptions({args=process.argv.slice(2),diagnostics=false}={}) {
   try {
     ({values}=parseArgs({args,options:{
       lang:{type:'string',default:'en'},
-      ...(diagnostics ? {strict:{type:'boolean'},'check-obs':{type:'boolean'}} : {})
+      ...(diagnostics ? {strict:{type:'boolean'},'check-obs':{type:'boolean'},verbose:{type:'boolean'}} : {})
     }}));
   } catch {}
   if (!['en','ja'].includes(values?.lang)) {
-    throw Error('Options / オプション  --lang=en | --lang=ja'+(diagnostics?'  [--strict] [--check-obs]':''));
+    throw Error('Options / オプション  --lang=en | --lang=ja'+(diagnostics?'  [--strict] [--check-obs] [--verbose]':''));
   }
   const ja=values.lang==='ja';
-  return {ja,txt:(en,jp)=>ja?jp:en,strict:Boolean(values.strict),checkObs:Boolean(values['check-obs'])};
+  return {ja,txt:(en,jp)=>ja?jp:en,strict:Boolean(values.strict),checkObs:Boolean(values['check-obs']),
+    verbose:Boolean(values.verbose)};
 }
