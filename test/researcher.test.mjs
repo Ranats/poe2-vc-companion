@@ -54,7 +54,7 @@ test('UTC spend survives restart, excludes message bodies and expires',t=>{
 test('market query separates private analysis from web and never reuses stale prices',async()=>{
   const requests=[];
   const b=new Backend({config:{autoResearch:true,web:true,version:'1.0',allow:[],historyMs:60000},
-    hub:{ready:()=>true,frame:async id=>'private-frame-'+id},allowed:()=>true,
+    hub:{ready:()=>true,frame:async id=>'private-frame-'+id,verify:async()=>true},allowed:()=>true,
     budget:new Budget({web:1,backend:8}),transport:async(_,opts)=>{
       const body=JSON.parse(opts.body);requests.push(body);
       const web=body.tools?.some(x=>x.type==='web_search');
